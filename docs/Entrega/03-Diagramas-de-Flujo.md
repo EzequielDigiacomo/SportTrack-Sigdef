@@ -296,7 +296,7 @@ sequenceDiagram
     else Credenciales inválidas
         AS->>DB: Incrementar intentos
         alt 5 intentos fallidos
-            AS->>DB: EstaActivo = false
+            AS->>DB: BloqueadoHasta = ahora + 15 min
         end
         AS-->>AC: Error
         AC-->>Cli: 401

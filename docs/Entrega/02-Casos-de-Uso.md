@@ -112,7 +112,7 @@ graph LR
 
 **Flujos alternativos**
 
-- **A1 — Credenciales inválidas:** incrementa el contador de intentos; a los 5 fallos `EstaActivo = false`; devuelve `401`.
+- **A1 — Credenciales inválidas:** incrementa el contador de intentos; a los 5 fallos bloquea la cuenta 15 minutos (`BloqueadoHasta`); devuelve `401`.
 - **A2 — Sin acceso por sistema de origen:** `X-Client-App` sin flag `Acceso*` → `401/403`.
 - **A3 — Bloqueado por pago o vencido:** `403`.
 - **A4 — Exceso de intentos por IP:** `429`.

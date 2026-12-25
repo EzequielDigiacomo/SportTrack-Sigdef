@@ -21,6 +21,7 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
         public bool EstaActivo { get; set; } = true;
         public int IntentosFallidos { get; set; } = 0;
+        public DateTime? BloqueadoHasta { get; set; }
         public DateTime? UltimoAcceso { get; set; }
 
         // Datos personales — para identificación y auditoría de jueces

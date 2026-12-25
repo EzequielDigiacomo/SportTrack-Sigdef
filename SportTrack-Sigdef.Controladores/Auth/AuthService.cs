@@ -14,6 +14,9 @@ namespace SportTrack_Sigdef.Controladores.Auth
 {
     public class AuthService : IAuthService
     {
+        private const int MaxIntentosFallidos = 5;
+        private const int MinutosBloqueoTemporal = 15;
+
         private readonly SportTrackDbContext _context;
         private readonly ITokenService _tokenService;
         private readonly IMapper _mapper;
@@ -52,6 +55,14 @@ namespace SportTrack_Sigdef.Controladores.Auth
 
             Console.WriteLine($"USUARIO ENCONTRADO. Verificando hash para: {cleanUsername}");
 
+            if (user.BloqueadoHasta.HasValue && user.BloqueadoHasta.Value > DateTime.UtcNow)
+            {
+                var minutosRestantes = (int)Math.Ceiling((user.BloqueadoHasta.Value - DateTime.UtcNow).TotalMinutes);
+                await _auditService.RegistrarAccionAsync("LOGIN_BLOCKED", $"Acceso rechazado: cuenta '{cleanUsername}' bloqueada temporalmente por intentos fallidos.", cleanUsername, "Auth");
+                var minutosLabel = minutosRestantes == 1 ? "1 minuto" : $"{minutosRestantes} minutos";
+                throw new UnauthorizedException($"Tu cuenta está bloqueada temporalmente por demasiados intentos fallidos. Probá de nuevo en {minutosLabel}.");
+            }
+
             var passwordValid = false;
             if (!string.IsNullOrEmpty(user.PasswordHash))
             {
@@ -68,17 +79,17 @@ namespace SportTrack_Sigdef.Controladores.Auth
             if (!passwordValid)
             {
                 user.IntentosFallidos++;
-                var intentosRestantes = 5 - user.IntentosFallidos;
+                var intentosRestantes = MaxIntentosFallidos - user.IntentosFallidos;
                 
                 if (intentosRestantes <= 0)
                 {
-                    user.EstaActivo = false;
+                    user.BloqueadoHasta = DateTime.UtcNow.AddMinutes(MinutosBloqueoTemporal);
                     user.IntentosFallidos = 0;
                     _context.Usuarios.Update(user);
                     await _context.SaveChangesAsync();
                     
-                    await _auditService.RegistrarAccionAsync("ACCOUNT_LOCKED", $"Cuenta '{cleanUsername}' bloqueada por 5 intentos fallidos.", cleanUsername, "Auth");
-                    throw new UnauthorizedException("Tu cuenta quedó bloqueada por demasiados intentos fallidos. Pedile al administrador que la habilite y te reinicie la contraseña.");
+                    await _auditService.RegistrarAccionAsync("ACCOUNT_LOCKED", $"Cuenta '{cleanUsername}' bloqueada {MinutosBloqueoTemporal} minutos por {MaxIntentosFallidos} intentos fallidos.", cleanUsername, "Auth");
+                    throw new UnauthorizedException($"Tu cuenta quedó bloqueada {MinutosBloqueoTemporal} minutos por demasiados intentos fallidos. Si no recordás la contraseña, pedile al administrador que te la reinicie.");
                 }
 
                 _context.Usuarios.Update(user);
@@ -91,9 +102,10 @@ namespace SportTrack_Sigdef.Controladores.Auth
             }
 
             // Si el login fue exitoso, reseteamos el contador
-            if (user.IntentosFallidos > 0)
+            if (user.IntentosFallidos > 0 || user.BloqueadoHasta.HasValue)
             {
                 user.IntentosFallidos = 0;
+                user.BloqueadoHasta = null;
                 _context.Usuarios.Update(user);
                 await _context.SaveChangesAsync();
             }
@@ -571,13 +583,13 @@ namespace SportTrack_Sigdef.Controladores.Auth
                 throw new NotFoundException($"Usuario con ID {id} no encontrado");
             }
 
-            // Restablecer la contraseña también desbloquea la cuenta: al acumular 5
-            // intentos fallidos la cuenta queda deshabilitada (EstaActivo = false) y el
-            // login la rechaza incluso con la contraseña nueva hasta que se habilite.
+            // Restablecer la contraseña también desbloquea la cuenta (bloqueo temporal por
+            // intentos fallidos o deshabilitación previa), para que la contraseña nueva sirva enseguida.
             var estabaDeshabilitada = !user.EstaActivo;
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
             user.IntentosFallidos = 0;
+            user.BloqueadoHasta = null;
             user.EstaActivo = true;
             _context.Usuarios.Update(user);
 
@@ -684,6 +696,11 @@ namespace SportTrack_Sigdef.Controladores.Auth
                 throw new NotFoundException($"Usuario con ID {id} no encontrado");
 
             user.EstaActivo = !user.EstaActivo;
+            if (user.EstaActivo)
+            {
+                user.IntentosFallidos = 0;
+                user.BloqueadoHasta = null;
+            }
             _context.Usuarios.Update(user);
             var result = await _context.SaveChangesAsync() > 0;
 

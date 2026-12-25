@@ -246,7 +246,7 @@ Los roles viven en el claim `ClaimTypes.Role` del JWT y se agrupan en constantes
 |----|---------------|
 | **RNF-14** | Autenticación JWT firmada con HMAC-SHA512; `TokenKey` obligatorio fuera de Development. |
 | **RNF-15** | Autorización deny-by-default (`FallbackPolicy`) + roles por endpoint. |
-| **RNF-16** | Lockout: 5 intentos fallidos → `EstaActivo = false`. |
+| **RNF-16** | Lockout: 5 intentos fallidos → bloqueo temporal de 15 minutos (`BloqueadoHasta`). |
 | **RNF-17** | Security headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. |
 | **RNF-18** | Reglas de carga de archivos: máx. 6 MB; `jpg/jpeg/png/webp/gif/pdf`. |
 | **RNF-19** | Contraseñas almacenadas con BCrypt. |
@@ -294,7 +294,7 @@ Feature: Inicio de sesión
   Scenario: Bloqueo por intentos fallidos
     Given un usuario con 4 intentos fallidos previos
     When envío un quinto login con contraseña incorrecta
-    Then el usuario queda con EstaActivo = false
+    Then el usuario queda bloqueado durante 15 minutos
     And recibo HTTP 401
 
   Scenario: Exceso de intentos por IP
@@ -505,7 +505,7 @@ Feature: Live público
 | **RN-06** | **TTL outbox 24 h:** upsert por `(FaseId, Username)`; `CommitAsync` aplica `BatchUpdate` + `FinalizarFase`/`EnviarARevision`; `FlushPendingAsync` y `PurgeExpiredAsync`. No existe token de cronometrista separado; su sesión dura 24 h vs. 5 h para otros roles. | `TimingOutboxService`, `SessionLifetimePolicy` |
 | **RN-07** | **Reseteo de regata:** motivo ≥ 5 caracteres; limpia tiempos; vuelve a `Programada`; audita `RESET_RACE`; emite `RaceReset`. | `FaseService.ReiniciarFaseAsync`, `TimingHub.RequestResetRace` |
 | **RN-08** | **Traspasos:** estados y transiciones con aceptación/rechazo del origen, aprobación forzada, rechazo, cancelación y auditoría. | `TraspasoService` |
-| **RN-09** | **Lockout:** 5 intentos fallidos → `EstaActivo = false`. | `AuthService` |
+| **RN-09** | **Lockout:** 5 intentos fallidos → bloqueo temporal de 15 minutos (`BloqueadoHasta`). | `AuthService` |
 | **RN-10** | **Estados de evento:** `Programada → EnCurso → Finalizado` por día local; **nunca retrocede**; sincronizado por background service cada 15 min y al arranque. | `EventoEstadoSyncService` |
 | **RN-11** | **Asignación de carriles:** prioridad `[5,4,6,3,7,2,8,1,9]`; cabezas de serie distribuidos; carril único por fase. | `FaseService.GenerarFasesAutoAsync` |
 | **RN-12** | **Maratón:** una única fase `Largada` con `Carril = NumeroCompetidor`; audita `GENERATE_LARGADA_MARATON`. | `FaseService.GenerarLargadaMaratonAsync` |

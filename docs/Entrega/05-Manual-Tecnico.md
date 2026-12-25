@@ -387,7 +387,7 @@ El proyecto `Entidades/Entidades` contiene **38 archivos de entidad** y `Entidad
 
 - **JWT** HMAC-SHA512; `TokenKeyResolver` (fallback en Development, obligatorio fuera).
 - **Enforcement en** `LoginAsync`/`GetMeAsync` (bloquea inactivo/bloqueado por pago/vencido, o `X-Client-App` sin `Acceso*`) y `RegisterAsync` (`CanCreateRole`).
-- **Lockout:** 5 intentos → `EstaActivo = false`.
+- **Lockout:** 5 intentos → bloqueo temporal de 15 minutos (`BloqueadoHasta`).
 - **Rate limiting** (`auth` 20/min, `live` 120/min), **security headers**, **CORS** whitelist, **FileUploadRules** (6 MB), **errores sanitizados**.
 - **Aislamiento de logins por federación:** `TenantScopeHelper`, `TenantProvider`, `AuthService.GetUsuariosAsync`, `AuditoriaController.BuildScopedQuery`.
 

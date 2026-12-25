@@ -9,6 +9,9 @@ namespace SportTrack_Sigdef.AccesoDatos
 {
     public class SportTrackDbContext : DbContext
     {
+        // Hash de la contraseña inicial pública del admin; debe cambiarse en cada despliegue.
+        public const string SeedAdminPasswordHash = "$2a$12$6ET.51wRwWnd/mscg3c8l.DcgbMBbQmVSqJ/pHpUcpNAPe4mzxoOS";
+
         public SportTrackDbContext(DbContextOptions<SportTrackDbContext> options) : base(options)
         {
         }
@@ -1053,7 +1056,7 @@ namespace SportTrack_Sigdef.AccesoDatos
                 new Usuario { 
                     IdUsuario = 1, 
                     Username = "admin", 
-                    PasswordHash = "$2a$12$6ET.51wRwWnd/mscg3c8l.DcgbMBbQmVSqJ/pHpUcpNAPe4mzxoOS", // admin123
+                    PasswordHash = SeedAdminPasswordHash,
                     Email = "admin@sporttrack.com", 
                     RolFederacion = "SuperAdmin",
                     FechaCreacion = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),

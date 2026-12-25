@@ -394,6 +394,13 @@ using (var scope = app.Services.CreateScope())
                 Console.WriteLine("Base de datos al día (sin migraciones pendientes).");
             }
 
+            var adminConPasswordInicial = await context.Usuarios.AnyAsync(u =>
+                u.PasswordHash == SportTrackDbContext.SeedAdminPasswordHash && u.EstaActivo);
+            if (adminConPasswordInicial && !app.Environment.IsDevelopment())
+            {
+                Console.WriteLine("ADVERTENCIA DE SEGURIDAD: hay un usuario activo con la contraseña inicial del seed. Cambiala desde el panel de SuperAdmin.");
+            }
+
             var estadoSync = services.GetRequiredService<IEventoEstadoSyncService>();
             var syncCount = await estadoSync.SyncAllAsync();
             if (syncCount > 0)

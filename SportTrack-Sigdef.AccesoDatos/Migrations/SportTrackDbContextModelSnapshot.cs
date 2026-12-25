@@ -2270,6 +2270,9 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.Property<string>("Apellido")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("BloqueadoHasta")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Dni")
                         .HasColumnType("text");
 

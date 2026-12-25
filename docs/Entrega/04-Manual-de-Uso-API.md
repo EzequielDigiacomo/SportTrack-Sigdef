@@ -364,7 +364,7 @@ Invoke-WebRequest -Uri "https://<servicio>.onrender.com/api/Backup/download?scop
 ## 8. FAQ
 
 **¿Por qué recibo 401?**
-Token ausente/expirado, usuario inactivo o bloqueado por pago/vencimiento, o credenciales inválidas. Tras 5 intentos fallidos el usuario queda `EstaActivo = false`. Verificá también la cabecera `X-Client-App`: si el sistema de origen no tiene acceso al plan, el login puede fallar.
+Token ausente/expirado, usuario inactivo o bloqueado por pago/vencimiento, o credenciales inválidas. Tras 5 intentos fallidos el usuario queda bloqueado 15 minutos (`BloqueadoHasta`); un administrador puede desbloquearlo antes reiniciando la contraseña. Verificá también la cabecera `X-Client-App`: si el sistema de origen no tiene acceso al plan, el login puede fallar.
 
 **¿Por qué recibo 429?**
 Superaste el rate limit. Los endpoints `auth` admiten 20 req/min/IP y los `live` 120 req/min/IP. Esperá ~1 minuto o reducí la frecuencia (usá el Live solo cuando haga falta).
