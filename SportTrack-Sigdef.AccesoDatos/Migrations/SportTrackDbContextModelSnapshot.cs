@@ -229,6 +229,80 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.ToTable("Auditoria");
                 });
 
+            modelBuilder.Entity("SportTrack_Sigdef.Entidades.Entidades.AvisoPago", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AtletasIdsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]");
+
+                    b.Property<string>("EnviadoPor")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("EnviadoPorUsuarioId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FechaEnvio")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaRevision")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("IdClub")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("IdFederacion")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IncluyeAfiliacionClub")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MedioPago")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<decimal>("MontoInformado")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("MotivoRechazo")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Referencia")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("RevisadoPor")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdClub", "FechaEnvio");
+
+                    b.HasIndex("IdFederacion", "Estado", "FechaEnvio");
+
+                    b.ToTable("AvisosPago", "federacion");
+                });
+
             modelBuilder.Entity("SportTrack_Sigdef.Entidades.Entidades.Bote", b =>
                 {
                     b.Property<int>("Id")
@@ -1149,6 +1223,16 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
 
                     b.Property<string>("Sigla")
                         .HasColumnType("text");
+
+                    b.Property<decimal>("TarifaAtleta")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("TarifaClub")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<string>("Telefono")
                         .IsRequired()
@@ -2408,6 +2492,25 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.Navigation("AtletaFederacion");
 
                     b.Navigation("TutorFederacion");
+                });
+
+            modelBuilder.Entity("SportTrack_Sigdef.Entidades.Entidades.AvisoPago", b =>
+                {
+                    b.HasOne("SportTrack_Sigdef.Entidades.Entidades.Club", "Club")
+                        .WithMany()
+                        .HasForeignKey("IdClub")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SportTrack_Sigdef.Entidades.Entidades.Federacion", "Federacion")
+                        .WithMany()
+                        .HasForeignKey("IdFederacion")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Club");
+
+                    b.Navigation("Federacion");
                 });
 
             modelBuilder.Entity("SportTrack_Sigdef.Entidades.Entidades.CampanaEnvio", b =>

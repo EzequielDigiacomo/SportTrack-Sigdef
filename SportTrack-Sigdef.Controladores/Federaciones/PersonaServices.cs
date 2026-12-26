@@ -382,7 +382,9 @@ namespace SportTrack_Sigdef.Controladores.Services
 
         private static string GetTipoPersona(SportTrack_Sigdef.Entidades.Entidades.Participante Participante)
         {
-            if (Participante.AtletaFederacion != null) return "AtletaFederacion";
+            if (Participante.AtletaFederacion != null
+                && Participante.AtletaFederacion.EstadoFichaje != SportTrack_Sigdef.Entidades.Enums.EstadoFichaje.Baja)
+                return "AtletaFederacion";
             if (Participante.EntrenadorFederacion != null) return "EntrenadorFederacion";
             if (Participante.TutorFederacion != null) return "TutorFederacion";
             if (Participante.DelegadoFederacionClub != null) return "DelegadoFederacionClub";

@@ -24,6 +24,8 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Federacion
         // Configuración personalizable por federación
         public string NombreBeca1 { get; set; } = "ENARD";
         public string NombreBeca2 { get; set; } = "SDN";
+        public decimal TarifaAtleta { get; set; }
+        public decimal TarifaClub { get; set; }
 
         // SaaS Properties
         public int? PlanSaaSId { get; set; }

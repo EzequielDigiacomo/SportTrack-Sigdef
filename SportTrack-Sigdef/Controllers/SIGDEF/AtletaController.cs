@@ -23,21 +23,21 @@ namespace SIGDEF.API.Controllers
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletas()
+        public async Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletas([FromQuery] bool incluirDadosDeBaja = false)
         {
-            return await _atletaServices.GetAtletas();
+            return await _atletaServices.GetAtletas(incluirDadosDeBaja);
         }
 
         [HttpGet("club/{clubId:int}")]
-        public async Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletasByClub(int clubId)
+        public async Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletasByClub(int clubId, [FromQuery] bool incluirDadosDeBaja = false)
         {
-            return await _atletaServices.GetAtletasByClub(clubId);
+            return await _atletaServices.GetAtletasByClub(clubId, incluirDadosDeBaja);
         }
 
         [HttpGet("paged")]
-        public async Task<ActionResult<PagedResponseDto<AtletaListDto>>> GetAtletasPaginados([FromQuery] PaginationParamsDto parameters)
+        public async Task<ActionResult<PagedResponseDto<AtletaListDto>>> GetAtletasPaginados([FromQuery] PaginationParamsDto parameters, [FromQuery] bool incluirDadosDeBaja = false)
         {
-            return await _atletaServices.GetAtletasPaginadosAsync(parameters);
+            return await _atletaServices.GetAtletasPaginadosAsync(parameters, incluirDadosDeBaja);
         }
 
         [HttpGet("fichajes")]
@@ -110,6 +110,12 @@ namespace SIGDEF.API.Controllers
         public async Task<IActionResult> LiberarAtleta(int id)
         {
             return await _atletaServices.LiberarAtleta(id);
+        }
+
+        [HttpPost("{id:int}/dejar-de-ser-atleta")]
+        public async Task<IActionResult> DejarDeSerAtleta(int id)
+        {
+            return await _atletaServices.DejarDeSerAtleta(id);
         }
 
         [HttpDelete("{id}")]

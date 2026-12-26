@@ -57,6 +57,7 @@ namespace SportTrack_Sigdef.AccesoDatos
         public DbSet<AudiencePeakSnapshot> AudiencePeakSnapshots { get; set; }
         public DbSet<AudienceMonitorSettings> AudienceMonitorSettings { get; set; }
         public DbSet<Pago> Pagos { get; set; }
+        public DbSet<AvisoPago> AvisosPago { get; set; }
 
         // Mensajería privada
         public DbSet<Hilo> Hilos { get; set; }
@@ -91,11 +92,34 @@ namespace SportTrack_Sigdef.AccesoDatos
                 entity.HasKey(e => e.IdFederacion);
                 entity.Property(e => e.NombreBeca1).HasMaxLength(60).HasDefaultValue("ENARD");
                 entity.Property(e => e.NombreBeca2).HasMaxLength(60).HasDefaultValue("SDN");
+                entity.Property(e => e.TarifaAtleta).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
+                entity.Property(e => e.TarifaClub).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
                 
                 entity.HasOne(e => e.PlanSaaS)
                     .WithMany(p => p.Federaciones)
                     .HasForeignKey(e => e.PlanSaaSId)
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<AvisoPago>(entity =>
+            {
+                entity.ToTable("AvisosPago", "federacion");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.MontoInformado).HasColumnType("numeric(18,2)");
+                entity.Property(e => e.AtletasIdsJson).HasDefaultValue("[]");
+
+                entity.HasOne(e => e.Federacion)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdFederacion)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Club)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdClub)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => new { e.IdFederacion, e.Estado, e.FechaEnvio });
+                entity.HasIndex(e => new { e.IdClub, e.FechaEnvio });
             });
             modelBuilder.Entity<DelegadoFederacionClub>(entity => {
                 entity.ToTable("DelegadosClub", "federacion");

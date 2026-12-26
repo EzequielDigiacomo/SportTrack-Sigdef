@@ -43,7 +43,7 @@ namespace SportTrack_Sigdef.Controladores.Services
         // -------------------------------------------------
         // GET: Obtener todos los AtletasFederados
         // -------------------------------------------------
-        public async Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletas()
+        public async Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletas(bool incluirDadosDeBaja = false)
         {
             try
             {
@@ -57,6 +57,10 @@ namespace SportTrack_Sigdef.Controladores.Services
                 if (clubId.HasValue)
                 {
                     query = query.Where(a => a.IdClub == clubId.Value);
+                }
+                if (!incluirDadosDeBaja)
+                {
+                    query = query.Where(a => a.EstadoFichaje != EstadoFichaje.Baja);
                 }
 
                 var AtletasFederados = await query
@@ -134,7 +138,7 @@ namespace SportTrack_Sigdef.Controladores.Services
         // -------------------------------------------------
         // GET: Obtener atletas federados de un club
         // -------------------------------------------------
-        public async Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletasByClub(int clubId)
+        public async Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletasByClub(int clubId, bool incluirDadosDeBaja = false)
         {
             try
             {
@@ -161,6 +165,10 @@ namespace SportTrack_Sigdef.Controladores.Services
                 if (fedId.HasValue)
                 {
                     query = query.Where(a => a.IdFederacion == fedId.Value);
+                }
+                if (!incluirDadosDeBaja)
+                {
+                    query = query.Where(a => a.EstadoFichaje != EstadoFichaje.Baja);
                 }
 
                 var atletas = await query
@@ -241,7 +249,7 @@ namespace SportTrack_Sigdef.Controladores.Services
         // -------------------------------------------------
         // GET: Obtener AtletasFederados paginados
         // -------------------------------------------------
-        public async Task<ActionResult<PagedResponseDto<AtletaListDto>>> GetAtletasPaginadosAsync(PaginationParamsDto parameters)
+        public async Task<ActionResult<PagedResponseDto<AtletaListDto>>> GetAtletasPaginadosAsync(PaginationParamsDto parameters, bool incluirDadosDeBaja = false)
         {
             try
             {
@@ -255,6 +263,10 @@ namespace SportTrack_Sigdef.Controladores.Services
                 if (clubId.HasValue)
                 {
                     query = query.Where(a => a.IdClub == clubId.Value);
+                }
+                if (!incluirDadosDeBaja)
+                {
+                    query = query.Where(a => a.EstadoFichaje != EstadoFichaje.Baja);
                 }
 
                 query = query
@@ -848,6 +860,186 @@ namespace SportTrack_Sigdef.Controladores.Services
         }
 
         // -------------------------------------------------
+        // POST: Dejar de ser atleta (solo si es Delegado o Tutor)
+        // -------------------------------------------------
+        public async Task<IActionResult> DejarDeSerAtleta(int id)
+        {
+            try
+            {
+                var atleta = await _context.AtletasFederados
+                    .Include(a => a.Participante)
+                    .Include(a => a.Tutores)
+                    .FirstOrDefaultAsync(a => a.ParticipanteId == id);
+
+                if (atleta == null)
+                {
+                    return new NotFoundObjectResult(new { error = "Atleta no encontrado." });
+                }
+
+                // Verificar permisos por tenant (Club / Federación)
+                var tenantClubId = _tenantProvider.GetClubId();
+                var clubEfectivo = atleta.IdClub ?? atleta.Participante?.IdClub;
+                if (tenantClubId.HasValue && (!clubEfectivo.HasValue || clubEfectivo.Value != tenantClubId.Value))
+                {
+                    return new BadRequestObjectResult(new
+                    {
+                        error = "Solo podés gestionar atletas que pertenecen a tu club."
+                    });
+                }
+
+                var tenantFedId = _tenantProvider.GetFederacionId();
+                if (tenantFedId.HasValue && atleta.IdFederacion.HasValue && atleta.IdFederacion.Value != tenantFedId.Value)
+                {
+                    return new BadRequestObjectResult(new
+                    {
+                        error = "No tenés permisos sobre atletas de otra federación."
+                    });
+                }
+
+                // Solo habilitado cuando la persona también es Delegado o Tutor
+                var esDelegado = await _context.DelegadosClub.AnyAsync(d => d.IdParticipante == id)
+                    || await _context.Usuarios.AnyAsync(u =>
+                        u.ParticipanteId == id &&
+                        u.RolFederacion != null &&
+                        u.RolFederacion.ToLower() == "club");
+                var esTutor = await _context.Tutores.AnyAsync(t => t.ParticipanteId == id);
+
+                if (!esDelegado && !esTutor)
+                {
+                    return new BadRequestObjectResult(new
+                    {
+                        error = "La opción 'Dejar de ser atleta' solo está disponible cuando la persona también es Delegado o Tutor."
+                    });
+                }
+
+                if (atleta.EstadoFichaje == EstadoFichaje.Baja)
+                {
+                    return new OkObjectResult(new
+                    {
+                        modo = "baja_logica",
+                        dadoDeBaja = true,
+                        message = "Este atleta ya figura como dado de baja."
+                    });
+                }
+
+                // Consultar TODAS las inscripciones del atleta (titular o tripulante en bote)
+                var inscripciones = await _context.Inscripciones
+                    .AsNoTracking()
+                    .Include(i => i.EventoPrueba)
+                        .ThenInclude(ep => ep.Evento)
+                    .Where(i => i.IdParticipante == id || i.Tripulantes.Any(t => t.ParticipanteId == id))
+                    .ToListAsync();
+
+                // 1) Negar si está inscripto en algún evento que aún no se haya realizado
+                var hoyUtc = DateTime.UtcNow.Date;
+                var eventosPendientes = inscripciones
+                    .Where(i => i.Estado != EstadoInscripcionEnum.Retirado && i.EventoPrueba?.Evento != null)
+                    .Select(i => i.EventoPrueba.Evento)
+                    .Where(ev => ev.Estado != EstadoEventoEnum.Finalizado
+                        && ev.Estado != EstadoEventoEnum.Cancelado
+                        && (ev.Estado == EstadoEventoEnum.EnCurso || (ev.FechaFin ?? ev.Fecha).Date >= hoyUtc))
+                    .Select(ev => ev.Nombre)
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Distinct()
+                    .ToList();
+
+                if (eventosPendientes.Count > 0)
+                {
+                    return new BadRequestObjectResult(new
+                    {
+                        error = $"No se puede dar de baja como atleta porque está inscripto en eventos que aún no se realizaron: {string.Join(", ", eventosPendientes)}. Esperá a que finalicen para solicitarlo nuevamente.",
+                        eventosPendientes
+                    });
+                }
+
+                var rolesConservados = new List<string>();
+                if (esDelegado) rolesConservados.Add("Delegado");
+                if (esTutor) rolesConservados.Add("Tutor");
+                var rolesTexto = string.Join(" / ", rolesConservados);
+
+                var tuvoInscripciones = inscripciones.Count > 0;
+                if (tuvoInscripciones)
+                {
+                    // 2) Estuvo inscripto en eventos pasados → baja lógica (conservar historial)
+                    var estadoAnterior = atleta.EstadoFichaje;
+                    atleta.EstadoFichaje = EstadoFichaje.Baja;
+                    atleta.PerteneceSeleccion = false;
+                    atleta.FechaRevision = DateTime.UtcNow;
+                    atleta.RevisadoPorUserId = GetCurrentUserId();
+                    atleta.MotivoRevision = $"Dejó de ser atleta (conserva rol {rolesTexto} e historial de eventos).";
+
+                    _context.Set<FichajeRevisionHistorial>().Add(new FichajeRevisionHistorial
+                    {
+                        ParticipanteId = id,
+                        EstadoAnterior = estadoAnterior,
+                        EstadoNuevo = EstadoFichaje.Baja,
+                        Motivo = atleta.MotivoRevision,
+                        RevisadoPorUserId = atleta.RevisadoPorUserId,
+                        RevisadoPorUsername = _tenantProvider.GetUser()?.Identity?.Name,
+                        Fecha = DateTime.UtcNow
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    await _auditService.RegistrarAccionAsync(
+                        "BAJA_ROL_ATLETA",
+                        $"Atleta {id} pasado a estado Baja (conserva rol {rolesTexto} e historial de {inscripciones.Count} inscripción/es)",
+                        null,
+                        "Atletas");
+
+                    return new OkObjectResult(new
+                    {
+                        modo = "baja_logica",
+                        dadoDeBaja = true,
+                        participanteId = id,
+                        message = $"El atleta pasó a estado 'Dado de baja' para conservar su historial en eventos pasados. Sigue activo como {rolesTexto}."
+                    });
+                }
+
+                // 3) Nunca estuvo inscripto en un evento → quitar ficha AtletaFederacion (conservando Persona y Delegado/Tutor)
+                var strategy = _context.Database.CreateExecutionStrategy();
+                await strategy.ExecuteAsync(async () =>
+                {
+                    await using var transaction = await _context.Database.BeginTransactionAsync();
+                    try
+                    {
+                        if (atleta.Tutores.Any())
+                        {
+                            _context.AtletasTutores.RemoveRange(atleta.Tutores);
+                        }
+
+                        _context.AtletasFederados.Remove(atleta);
+                        await _context.SaveChangesAsync();
+                        await transaction.CommitAsync();
+                    }
+                    catch
+                    {
+                        await transaction.RollbackAsync();
+                        throw;
+                    }
+                });
+
+                await _auditService.RegistrarAccionAsync(
+                    "BAJA_ROL_ATLETA",
+                    $"Se quitó perfil de atleta para participante {id} sin inscripciones (conserva rol {rolesTexto})",
+                    null,
+                    "Atletas");
+
+                return new OkObjectResult(new
+                {
+                    modo = "eliminado",
+                    dadoDeBaja = true,
+                    participanteId = id,
+                    message = $"Se quitó el perfil de atleta. La persona conserva intacto su rol de {rolesTexto}."
+                });
+            }
+            catch (Exception)
+            {
+                return new StatusCodeResult(500);
+            }
+        }
+
+        // -------------------------------------------------
         // DELETE: Eliminar AtletaFederacion
         // -------------------------------------------------
         public async Task<IActionResult> DeleteAtleta(int id)
@@ -1181,6 +1373,8 @@ namespace SportTrack_Sigdef.Controladores.Services
 
                 if (filtro.EstadoFichaje.HasValue)
                     query = query.Where(a => a.EstadoFichaje == filtro.EstadoFichaje.Value);
+                else
+                    query = query.Where(a => a.EstadoFichaje != EstadoFichaje.Baja);
 
                 if (!string.IsNullOrWhiteSpace(filtro.Busqueda))
                 {
@@ -1255,6 +1449,7 @@ namespace SportTrack_Sigdef.Controladores.Services
             {
                 var query = _context.AtletasFederados.AsNoTracking()
                     .Include(a => a.Participante)
+                    .Where(a => a.EstadoFichaje != EstadoFichaje.Baja)
                     .AsQueryable();
 
                 var fedId = _tenantProvider.GetFederacionId();
@@ -1331,6 +1526,37 @@ namespace SportTrack_Sigdef.Controladores.Services
                 "Fichajes");
         }
 
+        private async Task<(HashSet<int> Delegados, HashSet<int> Tutores, HashSet<int> Entrenadores)> LoadSecondaryRolesAsync(List<int> ids)
+        {
+            var delegadosFromTabla = await _context.DelegadosClub.AsNoTracking()
+                .Where(d => d.IdParticipante.HasValue && ids.Contains(d.IdParticipante.Value))
+                .Select(d => d.IdParticipante!.Value)
+                .ToListAsync();
+
+            var delegadosFromUsuarios = await _context.Usuarios.AsNoTracking()
+                .Where(u => u.ParticipanteId.HasValue
+                    && ids.Contains(u.ParticipanteId.Value)
+                    && u.RolFederacion != null
+                    && u.RolFederacion.ToLower() == "club")
+                .Select(u => u.ParticipanteId!.Value)
+                .ToListAsync();
+
+            var tutores = await _context.Tutores.AsNoTracking()
+                .Where(t => ids.Contains(t.ParticipanteId))
+                .Select(t => t.ParticipanteId)
+                .ToListAsync();
+
+            var entrenadores = await _context.Entrenadores.AsNoTracking()
+                .Where(e => ids.Contains(e.ParticipanteId))
+                .Select(e => e.ParticipanteId)
+                .ToListAsync();
+
+            var delegadosSet = new HashSet<int>(delegadosFromTabla);
+            delegadosSet.UnionWith(delegadosFromUsuarios);
+
+            return (delegadosSet, new HashSet<int>(tutores), new HashSet<int>(entrenadores));
+        }
+
         private async Task EnrichDetailHabilitacionAsync(List<AtletaDetailDto> list)
         {
             if (list.Count == 0) return;
@@ -1339,6 +1565,7 @@ namespace SportTrack_Sigdef.Controladores.Services
                 .Where(d => d.PersonaId.HasValue && ids.Contains(d.PersonaId.Value))
                 .ToListAsync();
             var byPersona = docs.GroupBy(d => d.PersonaId!.Value).ToDictionary(g => g.Key, g => g.ToList());
+            var roles = await LoadSecondaryRolesAsync(ids);
 
             foreach (var dto in list)
             {
@@ -1364,6 +1591,9 @@ namespace SportTrack_Sigdef.Controladores.Services
                 dto.EstadoApto = hab.EstadoApto;
                 dto.MotivosBloqueo = hab.MotivosBloqueo;
                 dto.DocsFaltantes = hab.DocsFaltantes;
+                dto.EsDelegado = roles.Delegados.Contains(dto.ParticipanteId);
+                dto.EsTutor = roles.Tutores.Contains(dto.ParticipanteId);
+                dto.EsEntrenador = roles.Entrenadores.Contains(dto.ParticipanteId);
             }
         }
 
@@ -1380,6 +1610,7 @@ namespace SportTrack_Sigdef.Controladores.Services
                 .Select(a => new { a.ParticipanteId, a.Participante.FechaNacimiento })
                 .ToListAsync();
             var fechaById = fechas.ToDictionary(x => x.ParticipanteId, x => x.FechaNacimiento);
+            var roles = await LoadSecondaryRolesAsync(ids);
 
             foreach (var dto in list)
             {
@@ -1400,6 +1631,9 @@ namespace SportTrack_Sigdef.Controladores.Services
                 dto.EstadoHabilitacion = hab.EstadoHabilitacion;
                 dto.EstadoApto = hab.EstadoApto;
                 dto.MotivosBloqueo = hab.MotivosBloqueo;
+                dto.EsDelegado = roles.Delegados.Contains(dto.ParticipanteId);
+                dto.EsTutor = roles.Tutores.Contains(dto.ParticipanteId);
+                dto.EsEntrenador = roles.Entrenadores.Contains(dto.ParticipanteId);
             }
         }
 

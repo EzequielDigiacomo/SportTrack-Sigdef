@@ -52,6 +52,10 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         [MaxLength(60)]
         public string NombreBeca2 { get; set; } = "SDN";
 
+        // Tarifas configurables por federación (fichaje por atleta y afiliación de club)
+        public decimal TarifaAtleta { get; set; } = 0m;
+        public decimal TarifaClub { get; set; } = 0m;
+
         public virtual ICollection<DelegadoFederacionClub> DelegadosClub { get; set; } = new List<DelegadoFederacionClub>();
         public virtual ICollection<Club> Clubes { get; set; } = new List<Club>();
         public virtual ICollection<Usuario> Usuarios { get; set; } = new List<Usuario>();

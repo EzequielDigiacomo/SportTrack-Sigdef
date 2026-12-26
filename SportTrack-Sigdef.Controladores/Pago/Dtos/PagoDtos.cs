@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 
 namespace SportTrack_Sigdef.Controladores.Pago.Dtos
 {
@@ -30,5 +31,50 @@ namespace SportTrack_Sigdef.Controladores.Pago.Dtos
         public decimal Monto { get; set; }
         public string? Referencia { get; set; }
         public string? Notas { get; set; }
+    }
+
+    public class AvisoPagoAtletaDto
+    {
+        public int ParticipanteId { get; set; }
+        public string NombreCompleto { get; set; } = string.Empty;
+        public string Documento { get; set; } = string.Empty;
+        public int EstadoPagoActual { get; set; }
+    }
+
+    public class AvisoPagoDto
+    {
+        public int Id { get; set; }
+        public int IdFederacion { get; set; }
+        public int IdClub { get; set; }
+        public string ClubNombre { get; set; } = string.Empty;
+        public string EnviadoPor { get; set; } = string.Empty;
+        public bool IncluyeAfiliacionClub { get; set; }
+        public List<AvisoPagoAtletaDto> Atletas { get; set; } = new();
+        public int CantidadAtletas { get; set; }
+        public decimal MontoInformado { get; set; }
+        public string MedioPago { get; set; } = string.Empty;
+        public string Referencia { get; set; } = string.Empty;
+        public string? Notas { get; set; }
+        public int Estado { get; set; } // 0 = Pendiente, 1 = Aprobado, 2 = Rechazado
+        public string EstadoLabel { get; set; } = "Pendiente";
+        public DateTime FechaEnvio { get; set; }
+        public DateTime? FechaRevision { get; set; }
+        public string? RevisadoPor { get; set; }
+        public string? MotivoRechazo { get; set; }
+    }
+
+    public class CrearAvisoPagoDto
+    {
+        public bool IncluyeAfiliacionClub { get; set; }
+        public List<int> AtletasIds { get; set; } = new();
+        public decimal MontoInformado { get; set; }
+        public string MedioPago { get; set; } = string.Empty;
+        public string Referencia { get; set; } = string.Empty;
+        public string? Notas { get; set; }
+    }
+
+    public class RevisarAvisoPagoDto
+    {
+        public string? Motivo { get; set; }
     }
 }

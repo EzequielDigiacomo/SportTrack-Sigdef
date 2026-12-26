@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using SportTrack_Sigdef.Controladores.Pago;
 using SportTrack_Sigdef.Controladores.Pago.Dtos;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 
@@ -117,6 +118,108 @@ namespace SportTrack_Sigdef.Controllers.Pagos
 
             var deleted = await _pagoService.EliminarPagosAsync(ids, username);
             return Ok(new { eliminados = deleted });
+        }
+
+        [HttpGet("avisos")]
+        public async Task<ActionResult<IEnumerable<AvisoPagoDto>>> GetAvisos([FromQuery] int? idFederacion = null)
+        {
+            var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
+            var federacionClaim = User.FindFirst("FederacionId")?.Value;
+            var clubClaim = User.FindFirst("ClubId")?.Value;
+
+            int? fedId = null;
+            int? clubId = null;
+
+            if ((role == "SuperAdmin" || role == "soporte_tecnico") && idFederacion.HasValue && idFederacion.Value > 0)
+            {
+                fedId = idFederacion.Value;
+                role = "Admin";
+            }
+            else if (role == "Admin")
+            {
+                if (int.TryParse(federacionClaim, out int parsedFed) && parsedFed > 0)
+                    fedId = parsedFed;
+            }
+            else if (int.TryParse(clubClaim, out int parsedClub) && parsedClub > 0)
+            {
+                clubId = parsedClub;
+                role = "Club";
+            }
+
+            var result = await _pagoService.GetAvisosPagoAsync(fedId, clubId, role);
+            return Ok(result);
+        }
+
+        [HttpPost("avisos")]
+        public async Task<ActionResult<AvisoPagoDto>> CrearAviso([FromBody] CrearAvisoPagoDto dto)
+        {
+            var clubClaim = User.FindFirst("ClubId")?.Value;
+            if (!int.TryParse(clubClaim, out int clubId) || clubId <= 0)
+                return BadRequest(new { message = "Tu usuario no está asociado a un club." });
+
+            var username = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                           ?? User.FindFirst(ClaimTypes.Name)?.Value
+                           ?? "Club";
+            var clientApp = Request.Headers["X-Client-App"].FirstOrDefault() ?? "sigdef";
+
+            var result = await _pagoService.CrearAvisoPagoAsync(dto, clubId, null, username, clientApp);
+            return Ok(result);
+        }
+
+        [HttpPost("avisos/{id:int}/aprobar")]
+        [Authorize(Roles = "Admin,SuperAdmin,soporte_tecnico")]
+        public async Task<ActionResult<AvisoPagoDto>> AprobarAviso(int id, [FromQuery] int? idFederacion = null)
+        {
+            var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
+            var isGlobalAdmin = role == "SuperAdmin" || role == "soporte_tecnico";
+            var federacionClaim = User.FindFirst("FederacionId")?.Value;
+
+            int? scopedFedId = null;
+            if (isGlobalAdmin && idFederacion.HasValue && idFederacion.Value > 0)
+                scopedFedId = idFederacion.Value;
+            else if (int.TryParse(federacionClaim, out int parsedFed) && parsedFed > 0)
+                scopedFedId = parsedFed;
+
+            var username = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                           ?? User.FindFirst(ClaimTypes.Name)?.Value
+                           ?? "Admin";
+            var clientApp = Request.Headers["X-Client-App"].FirstOrDefault() ?? "sigdef";
+
+            var result = await _pagoService.AprobarAvisoPagoAsync(id, scopedFedId, isGlobalAdmin, username, null, clientApp);
+            return Ok(result);
+        }
+
+        [HttpPost("avisos/{id:int}/rechazar")]
+        [Authorize(Roles = "Admin,SuperAdmin,soporte_tecnico")]
+        public async Task<ActionResult<AvisoPagoDto>> RechazarAviso(
+            int id,
+            [FromBody] RevisarAvisoPagoDto dto,
+            [FromQuery] int? idFederacion = null)
+        {
+            var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
+            var isGlobalAdmin = role == "SuperAdmin" || role == "soporte_tecnico";
+            var federacionClaim = User.FindFirst("FederacionId")?.Value;
+
+            int? scopedFedId = null;
+            if (isGlobalAdmin && idFederacion.HasValue && idFederacion.Value > 0)
+                scopedFedId = idFederacion.Value;
+            else if (int.TryParse(federacionClaim, out int parsedFed) && parsedFed > 0)
+                scopedFedId = parsedFed;
+
+            var username = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                           ?? User.FindFirst(ClaimTypes.Name)?.Value
+                           ?? "Admin";
+            var clientApp = Request.Headers["X-Client-App"].FirstOrDefault() ?? "sigdef";
+
+            var result = await _pagoService.RechazarAvisoPagoAsync(
+                id,
+                dto?.Motivo ?? string.Empty,
+                scopedFedId,
+                isGlobalAdmin,
+                username,
+                null,
+                clientApp);
+            return Ok(result);
         }
     }
 }

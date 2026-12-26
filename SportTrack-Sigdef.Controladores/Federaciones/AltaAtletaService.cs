@@ -259,8 +259,16 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
                 if (fechaVencAptoUtc.HasValue)
                     atleta.FechaVencimientoApto = fechaVencAptoUtc;
 
+                // Reactivación si el atleta había sido dado de baja anteriormente
+                if (atleta.EstadoFichaje == EstadoFichaje.Baja)
+                {
+                    atleta.EstadoFichaje = EsRolClub() ? EstadoFichaje.PendienteRevision : EstadoFichaje.Aprobado;
+                    atleta.FechaEnvioFichaje = DateTime.UtcNow;
+                    atleta.FechaRevision = atleta.EstadoFichaje == EstadoFichaje.Aprobado ? DateTime.UtcNow : null;
+                    atleta.MotivoRevision = null;
+                }
                 // Reenvío a revisión si el club edita un observado/rechazado
-                if (EsRolClub() && (atleta.EstadoFichaje == EstadoFichaje.Observado || atleta.EstadoFichaje == EstadoFichaje.Rechazado))
+                else if (EsRolClub() && (atleta.EstadoFichaje == EstadoFichaje.Observado || atleta.EstadoFichaje == EstadoFichaje.Rechazado))
                 {
                     atleta.EstadoFichaje = EstadoFichaje.PendienteRevision;
                     atleta.FechaEnvioFichaje = DateTime.UtcNow;

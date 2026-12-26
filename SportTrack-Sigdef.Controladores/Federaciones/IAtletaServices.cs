@@ -10,13 +10,14 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
     {
         Task<IActionResult> DeleteAtleta(int id);
         Task<ActionResult<AtletaDetailDto>> GetAtleta(int id);
-        Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletas();
-        Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletasByClub(int clubId);
-        Task<ActionResult<PagedResponseDto<AtletaListDto>>> GetAtletasPaginadosAsync(PaginationParamsDto parameters);
+        Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletas(bool incluirDadosDeBaja = false);
+        Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetAtletasByClub(int clubId, bool incluirDadosDeBaja = false);
+        Task<ActionResult<PagedResponseDto<AtletaListDto>>> GetAtletasPaginadosAsync(PaginationParamsDto parameters, bool incluirDadosDeBaja = false);
         Task<ActionResult<AtletaDto>> PostAtleta(AtletaCreateDto atletaCreateDto);
         Task<ActionResult<AtletaDto>> PostAtletaFull(AtletaFullCreateDto atletaFullCreateDto);
         Task<IActionResult> PutAtleta(int id, AtletaCreateDto atletaCreateDto);
         Task<IActionResult> LiberarAtleta(int id);
+        Task<IActionResult> DejarDeSerAtleta(int id);
 
         Task<ActionResult<IEnumerable<AtletaDetailDto>>> GetFichajesPendientes(EstadoFichaje? estado = null);
         Task<IActionResult> AprobarFichaje(int id);

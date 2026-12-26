@@ -31,6 +31,11 @@ namespace SportTrack_Sigdef.Entidades.DTOs.AtletaFederacion
         public string EstadoHabilitacion { get; set; } = "NoHabilitado";
         public string EstadoApto { get; set; } = "Faltante";
         public List<string> MotivosBloqueo { get; set; } = new();
+
+        public bool EsDelegado { get; set; }
+        public bool EsTutor { get; set; }
+        public bool EsEntrenador { get; set; }
+        public bool DadoDeBaja => EstadoFichaje == EstadoFichaje.Baja;
     }
 
     public class TutorListDto

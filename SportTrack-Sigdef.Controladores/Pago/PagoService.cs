@@ -7,7 +7,10 @@ using SportTrack_Sigdef.Entidades.Entidades;
 using SportTrack_Sigdef.Entidades.Enums;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace SportTrack_Sigdef.Controladores.Pago
@@ -361,6 +364,606 @@ namespace SportTrack_Sigdef.Controladores.Pago
                 "Pagos");
 
             return pagos.Count;
+        }
+
+        // ============================================================
+        // AVISOS DE PAGO (CLUB -> FEDERACIÓN)
+        // ============================================================
+
+        private static string EstadoAvisoLabel(int estado) => estado switch
+        {
+            0 => "Pendiente",
+            1 => "Aprobado",
+            2 => "Rechazado",
+            _ => "Pendiente"
+        };
+
+        private static List<int> ParseAtletasIds(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return new List<int>();
+            try
+            {
+                return (JsonSerializer.Deserialize<List<int>>(json) ?? new List<int>())
+                    .Where(id => id > 0)
+                    .Distinct()
+                    .ToList();
+            }
+            catch
+            {
+                return new List<int>();
+            }
+        }
+
+        private static string NormalizeSistemaOrigen(string? raw)
+        {
+            var v = (raw ?? string.Empty).Trim().ToLowerInvariant();
+            return v == MensajeriaSistemaOrigen.SportTrack
+                ? MensajeriaSistemaOrigen.SportTrack
+                : MensajeriaSistemaOrigen.Sigdef;
+        }
+
+        private static string FormatMoneyAr(decimal amount) =>
+            amount.ToString("C2", CultureInfo.GetCultureInfo("es-AR"));
+
+        private async Task<List<AvisoPagoDto>> HydrateAvisosAsync(List<AvisoPago> avisos)
+        {
+            if (avisos.Count == 0) return new List<AvisoPagoDto>();
+
+            var idsByAviso = avisos.ToDictionary(a => a.Id, a => ParseAtletasIds(a.AtletasIdsJson));
+            var allAtletaIds = idsByAviso.Values.SelectMany(x => x).Distinct().ToList();
+
+            var participantes = allAtletaIds.Count == 0
+                ? new Dictionary<int, (string Nombre, string Dni)>()
+                : await _context.Participantes
+                    .AsNoTracking()
+                    .Where(p => allAtletaIds.Contains(p.ParticipanteId))
+                    .Select(p => new { p.ParticipanteId, p.Nombre, p.Apellido, p.Dni })
+                    .ToDictionaryAsync(
+                        p => p.ParticipanteId,
+                        p => (Nombre: $"{p.Nombre} {p.Apellido}".Trim(), Dni: p.Dni ?? string.Empty));
+
+            var estadosByAtleta = allAtletaIds.Count == 0
+                ? new Dictionary<int, int>()
+                : await _context.AtletasFederados
+                    .AsNoTracking()
+                    .Where(af => allAtletaIds.Contains(af.ParticipanteId))
+                    .Select(af => new { af.ParticipanteId, af.EstadoPago })
+                    .ToDictionaryAsync(af => af.ParticipanteId, af => (int)af.EstadoPago);
+
+            return avisos.Select(a =>
+            {
+                var ids = idsByAviso[a.Id];
+                var atletasList = ids.Select(pid =>
+                {
+                    participantes.TryGetValue(pid, out var pInfo);
+                    estadosByAtleta.TryGetValue(pid, out var est);
+                    return new AvisoPagoAtletaDto
+                    {
+                        ParticipanteId = pid,
+                        NombreCompleto = string.IsNullOrWhiteSpace(pInfo.Nombre) ? $"Atleta #{pid}" : pInfo.Nombre,
+                        Documento = pInfo.Dni ?? string.Empty,
+                        EstadoPagoActual = est
+                    };
+                }).ToList();
+
+                return new AvisoPagoDto
+                {
+                    Id = a.Id,
+                    IdFederacion = a.IdFederacion,
+                    IdClub = a.IdClub,
+                    ClubNombre = a.Club?.Nombre ?? $"Club #{a.IdClub}",
+                    EnviadoPor = a.EnviadoPor,
+                    IncluyeAfiliacionClub = a.IncluyeAfiliacionClub,
+                    Atletas = atletasList,
+                    CantidadAtletas = atletasList.Count,
+                    MontoInformado = a.MontoInformado,
+                    MedioPago = a.MedioPago,
+                    Referencia = a.Referencia,
+                    Notas = a.Notas,
+                    Estado = a.Estado,
+                    EstadoLabel = EstadoAvisoLabel(a.Estado),
+                    FechaEnvio = a.FechaEnvio,
+                    FechaRevision = a.FechaRevision,
+                    RevisadoPor = a.RevisadoPor,
+                    MotivoRechazo = a.MotivoRechazo
+                };
+            }).ToList();
+        }
+
+        public async Task<IEnumerable<AvisoPagoDto>> GetAvisosPagoAsync(int? fedId, int? clubId, string? role)
+        {
+            var query = _context.AvisosPago
+                .AsNoTracking()
+                .Include(a => a.Club)
+                .AsQueryable();
+
+            if (string.Equals(role, "Club", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!clubId.HasValue || clubId.Value <= 0)
+                    return Enumerable.Empty<AvisoPagoDto>();
+
+                query = query.Where(a => a.IdClub == clubId.Value);
+            }
+            else if (string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!fedId.HasValue || fedId.Value <= 0)
+                    return Enumerable.Empty<AvisoPagoDto>();
+
+                query = query.Where(a => a.IdFederacion == fedId.Value);
+            }
+            else if (fedId.HasValue && fedId.Value > 0)
+            {
+                query = query.Where(a => a.IdFederacion == fedId.Value);
+            }
+
+            var avisos = await query
+                .OrderBy(a => a.Estado == 0 ? 0 : 1)
+                .ThenByDescending(a => a.FechaEnvio)
+                .Take(200)
+                .ToListAsync();
+
+            return await HydrateAvisosAsync(avisos);
+        }
+
+        public async Task<AvisoPagoDto> CrearAvisoPagoAsync(
+            CrearAvisoPagoDto dto,
+            int clubId,
+            int? usuarioId,
+            string username,
+            string sistemaOrigen)
+        {
+            if (dto == null) throw new BadRequestException("Datos del aviso requeridos.");
+
+            var club = await _context.Clubes
+                .Include(c => c.Federacion)
+                .FirstOrDefaultAsync(c => c.IdClub == clubId);
+
+            if (club == null) throw new NotFoundException($"Club con ID {clubId} no encontrado.");
+            if (!club.IdFederacion.HasValue || club.IdFederacion.Value <= 0)
+                throw new BadRequestException("El club no tiene una federación asociada.");
+
+            var atletasIds = (dto.AtletasIds ?? new List<int>())
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+
+            if (!dto.IncluyeAfiliacionClub && atletasIds.Count == 0)
+                throw new BadRequestException("Seleccioná al menos un atleta adeudado o la afiliación anual del club.");
+
+            if (dto.MontoInformado <= 0)
+                throw new BadRequestException("Indicá un monto abonado mayor a 0.");
+
+            var medioPago = (dto.MedioPago ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(medioPago))
+                throw new BadRequestException("Indicá el medio de pago utilizado.");
+            if (medioPago.Length > 80) medioPago = medioPago[..80];
+
+            var referencia = (dto.Referencia ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(referencia))
+                throw new BadRequestException("Indicá la referencia o número de comprobante.");
+            if (referencia.Length > 120) referencia = referencia[..120];
+
+            var notas = string.IsNullOrWhiteSpace(dto.Notas) ? null : dto.Notas.Trim();
+            if (notas != null && notas.Length > 1000) notas = notas[..1000];
+
+            // Verificar que los atletas pertenezcan al club
+            var atletasDelClub = new List<(int Id, string Nombre, string Dni)>();
+            if (atletasIds.Count > 0)
+            {
+                var found = await _context.AtletasFederados
+                    .AsNoTracking()
+                    .Include(af => af.Participante)
+                    .Where(af => atletasIds.Contains(af.ParticipanteId) && af.IdClub == clubId)
+                    .Select(af => new
+                    {
+                        af.ParticipanteId,
+                        Nombre = af.Participante != null ? (af.Participante.Nombre + " " + af.Participante.Apellido).Trim() : "",
+                        Dni = af.Participante != null ? af.Participante.Dni : ""
+                    })
+                    .ToListAsync();
+
+                if (found.Count != atletasIds.Count)
+                    throw new BadRequestException("Alguno de los atletas seleccionados no pertenece a tu club.");
+
+                atletasDelClub = found.Select(x => (x.ParticipanteId, x.Nombre, x.Dni ?? string.Empty)).ToList();
+            }
+
+            // Resolver IdUsuario del remitente si no vino en el parámetro
+            int? remitenteUsuarioId = usuarioId;
+            if (!remitenteUsuarioId.HasValue && !string.IsNullOrWhiteSpace(username))
+            {
+                remitenteUsuarioId = await _context.Usuarios
+                    .AsNoTracking()
+                    .Where(u => u.Username == username)
+                    .Select(u => (int?)u.IdUsuario)
+                    .FirstOrDefaultAsync();
+            }
+
+            var ahora = DateTime.UtcNow;
+            var aviso = new AvisoPago
+            {
+                IdFederacion = club.IdFederacion.Value,
+                IdClub = club.IdClub,
+                EnviadoPorUsuarioId = remitenteUsuarioId,
+                EnviadoPor = string.IsNullOrWhiteSpace(username) ? club.Nombre : username,
+                IncluyeAfiliacionClub = dto.IncluyeAfiliacionClub,
+                AtletasIdsJson = JsonSerializer.Serialize(atletasIds),
+                MontoInformado = dto.MontoInformado,
+                MedioPago = medioPago,
+                Referencia = referencia,
+                Notas = notas,
+                Estado = 0,
+                FechaEnvio = ahora
+            };
+
+            _context.AvisosPago.Add(aviso);
+
+            if (dto.IncluyeAfiliacionClub)
+            {
+                club.SolicitudPagoPendiente = true;
+            }
+
+            await _context.SaveChangesAsync();
+
+            // Enviar mensaje interno automático a los Admin de la federación
+            if (remitenteUsuarioId.HasValue)
+            {
+                var admins = await _context.Usuarios
+                    .AsNoTracking()
+                    .Where(u => u.EstaActivo
+                        && u.RolFederacion == "Admin"
+                        && u.IdFederacion == club.IdFederacion.Value
+                        && u.IdUsuario != remitenteUsuarioId.Value)
+                    .ToListAsync();
+
+                if (admins.Count > 0)
+                {
+                    var sistema = NormalizeSistemaOrigen(sistemaOrigen);
+                    var asunto = $"Aviso de pago #{aviso.Id} — {club.Nombre}";
+                    if (asunto.Length > 150) asunto = asunto[..150];
+
+                    var sb = new StringBuilder();
+                    sb.AppendLine($"El club «{club.Nombre}» informó un pago para su corroboración:");
+                    sb.AppendLine();
+                    sb.AppendLine($"• Monto abonado: {FormatMoneyAr(aviso.MontoInformado)}");
+                    sb.AppendLine($"• Medio de pago: {aviso.MedioPago}");
+                    sb.AppendLine($"• Referencia / Comprobante: {aviso.Referencia}");
+                    if (aviso.IncluyeAfiliacionClub)
+                        sb.AppendLine("• Incluye: Afiliación anual del club");
+                    if (atletasDelClub.Count > 0)
+                    {
+                        sb.AppendLine($"• Atletas incluidos ({atletasDelClub.Count}):");
+                        foreach (var a in atletasDelClub.Take(35))
+                        {
+                            var dniPart = string.IsNullOrWhiteSpace(a.Dni) ? "" : $" (DNI {a.Dni})";
+                            sb.AppendLine($"   - {a.Nombre}{dniPart}");
+                        }
+                        if (atletasDelClub.Count > 35)
+                            sb.AppendLine($"   ... y {atletasDelClub.Count - 35} atleta(s) más.");
+                    }
+                    if (!string.IsNullOrWhiteSpace(aviso.Notas))
+                    {
+                        sb.AppendLine();
+                        sb.AppendLine($"Detalle del club: {aviso.Notas}");
+                    }
+                    sb.AppendLine();
+                    sb.Append("Ingresá a Pagos → Avisos de clubes para corroborarlo y aprobar todos los estados en un clic.");
+
+                    var cuerpo = sb.ToString();
+                    if (cuerpo.Length > 2000) cuerpo = cuerpo[..1997] + "...";
+
+                    foreach (var admin in admins)
+                    {
+                        var hilo = new Hilo
+                        {
+                            Asunto = asunto,
+                            SistemaOrigen = sistema,
+                            CreadoEn = ahora,
+                            UltimoMensajeEn = ahora
+                        };
+                        var mensaje = new Mensaje
+                        {
+                            Hilo = hilo,
+                            RemitenteId = remitenteUsuarioId.Value,
+                            DestinatarioId = admin.IdUsuario,
+                            Cuerpo = cuerpo,
+                            EnviadoEn = ahora
+                        };
+                        _context.Hilos.Add(hilo);
+                        _context.Mensajes.Add(mensaje);
+                    }
+                    await _context.SaveChangesAsync();
+                }
+            }
+
+            await _auditService.RegistrarAccionAsync(
+                "AVISO_PAGO_ENVIADO",
+                $"Club '{club.Nombre}' envió aviso de pago #{aviso.Id} por {FormatMoneyAr(aviso.MontoInformado)} ({aviso.MedioPago}, Ref: {aviso.Referencia}) — {atletasIds.Count} atleta(s)" +
+                (aviso.IncluyeAfiliacionClub ? " + afiliación club." : "."),
+                username,
+                "Pagos");
+
+            aviso.Club = club;
+            var hydrated = await HydrateAvisosAsync(new List<AvisoPago> { aviso });
+            return hydrated[0];
+        }
+
+        public async Task<AvisoPagoDto> AprobarAvisoPagoAsync(
+            int avisoId,
+            int? scopedFedId,
+            bool isGlobalAdmin,
+            string revisadoPor,
+            int? revisorUsuarioId,
+            string sistemaOrigen)
+        {
+            var aviso = await _context.AvisosPago
+                .Include(a => a.Club)
+                .Include(a => a.Federacion)
+                .FirstOrDefaultAsync(a => a.Id == avisoId);
+
+            if (aviso == null) throw new NotFoundException($"Aviso de pago #{avisoId} no encontrado.");
+            if (!isGlobalAdmin && (!scopedFedId.HasValue || aviso.IdFederacion != scopedFedId.Value))
+                throw new UnauthorizedException("No tenés permisos para aprobar avisos de otra federación.");
+            if (aviso.Estado != 0)
+                throw new BadRequestException("Este aviso de pago ya fue revisado anteriormente.");
+
+            var ahora = DateTime.UtcNow;
+            var atletasIds = ParseAtletasIds(aviso.AtletasIdsJson);
+            var notasBase = $"Medio: {aviso.MedioPago} | Aviso #{aviso.Id}" +
+                (string.IsNullOrWhiteSpace(aviso.Notas) ? "" : $" — {aviso.Notas}");
+
+            // Calcular reparto de montos para que los recibos sumen exactamente MontoInformado
+            decimal montoClub = 0m;
+            decimal montoRestanteAtletas = aviso.MontoInformado;
+
+            if (aviso.IncluyeAfiliacionClub)
+            {
+                if (atletasIds.Count == 0)
+                {
+                    montoClub = aviso.MontoInformado;
+                    montoRestanteAtletas = 0m;
+                }
+                else
+                {
+                    var tarifaClub = aviso.Federacion?.TarifaClub ?? 0m;
+                    if (tarifaClub > 0m && tarifaClub < aviso.MontoInformado)
+                    {
+                        montoClub = tarifaClub;
+                        montoRestanteAtletas = aviso.MontoInformado - tarifaClub;
+                    }
+                    else
+                    {
+                        montoClub = Math.Round(aviso.MontoInformado / (atletasIds.Count + 1), 2);
+                        montoRestanteAtletas = aviso.MontoInformado - montoClub;
+                    }
+                }
+
+                if (aviso.Club != null)
+                {
+                    aviso.Club.PagoAfiliacionAlDia = true;
+                    aviso.Club.EstadoMatricula = EstadoPago.Pagado;
+                    aviso.Club.SolicitudPagoPendiente = false;
+                }
+
+                _context.Pagos.Add(new Entidades.Entidades.Pago
+                {
+                    TipoPago = "ClubAfiliacion",
+                    ClubId = aviso.IdClub,
+                    Monto = montoClub,
+                    Referencia = aviso.Referencia,
+                    Notas = notasBase,
+                    RegistradoPor = revisadoPor,
+                    FechaPago = ahora
+                });
+            }
+
+            if (atletasIds.Count > 0)
+            {
+                var participantes = await _context.Participantes
+                    .Where(p => atletasIds.Contains(p.ParticipanteId))
+                    .ToListAsync();
+                var atletasFed = await _context.AtletasFederados
+                    .Where(af => atletasIds.Contains(af.ParticipanteId))
+                    .ToListAsync();
+
+                foreach (var p in participantes)
+                {
+                    p.PagoAfiliacionAlDia = true;
+                }
+                foreach (var af in atletasFed)
+                {
+                    af.EstadoPago = EstadoPago.Pagado;
+                }
+
+                var montoUnitario = Math.Round(montoRestanteAtletas / atletasIds.Count, 2);
+                decimal acumulado = 0m;
+
+                for (int i = 0; i < atletasIds.Count; i++)
+                {
+                    var pid = atletasIds[i];
+                    var montoItem = (i == atletasIds.Count - 1)
+                        ? Math.Max(0m, montoRestanteAtletas - acumulado)
+                        : montoUnitario;
+                    acumulado += montoItem;
+
+                    _context.Pagos.Add(new Entidades.Entidades.Pago
+                    {
+                        TipoPago = "AtletaAfiliacion",
+                        ClubId = aviso.IdClub,
+                        ParticipanteId = pid,
+                        Monto = montoItem,
+                        Referencia = aviso.Referencia,
+                        Notas = notasBase,
+                        RegistradoPor = revisadoPor,
+                        FechaPago = ahora
+                    });
+                }
+            }
+
+            aviso.Estado = 1;
+            aviso.FechaRevision = ahora;
+            aviso.RevisadoPor = revisadoPor;
+            aviso.MotivoRechazo = null;
+
+            await _context.SaveChangesAsync();
+
+            // Notificar al club por mensajería interna
+            await NotificarResultadoAvisoAlClubAsync(
+                aviso,
+                aprobado: true,
+                motivoRechazo: null,
+                revisadoPor: revisadoPor,
+                revisorUsuarioId: revisorUsuarioId,
+                cantidadAtletas: atletasIds.Count,
+                sistemaOrigen: sistemaOrigen);
+
+            await _auditService.RegistrarAccionAsync(
+                "AVISO_PAGO_APROBADO",
+                $"Se aprobó el aviso de pago #{aviso.Id} de '{aviso.Club?.Nombre ?? $"Club #{aviso.IdClub}"}' por {FormatMoneyAr(aviso.MontoInformado)} (Ref: {aviso.Referencia}). " +
+                $"Se marcaron como pagados {atletasIds.Count} atleta(s)" + (aviso.IncluyeAfiliacionClub ? " y la afiliación del club." : "."),
+                revisadoPor,
+                "Pagos");
+
+            var hydrated = await HydrateAvisosAsync(new List<AvisoPago> { aviso });
+            return hydrated[0];
+        }
+
+        public async Task<AvisoPagoDto> RechazarAvisoPagoAsync(
+            int avisoId,
+            string motivo,
+            int? scopedFedId,
+            bool isGlobalAdmin,
+            string revisadoPor,
+            int? revisorUsuarioId,
+            string sistemaOrigen)
+        {
+            var motivoClean = (motivo ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(motivoClean))
+                throw new BadRequestException("Indicá el motivo del rechazo para avisarle al club.");
+            if (motivoClean.Length > 500) motivoClean = motivoClean[..500];
+
+            var aviso = await _context.AvisosPago
+                .Include(a => a.Club)
+                .FirstOrDefaultAsync(a => a.Id == avisoId);
+
+            if (aviso == null) throw new NotFoundException($"Aviso de pago #{avisoId} no encontrado.");
+            if (!isGlobalAdmin && (!scopedFedId.HasValue || aviso.IdFederacion != scopedFedId.Value))
+                throw new UnauthorizedException("No tenés permisos para rechazar avisos de otra federación.");
+            if (aviso.Estado != 0)
+                throw new BadRequestException("Este aviso de pago ya fue revisado anteriormente.");
+
+            aviso.Estado = 2;
+            aviso.FechaRevision = DateTime.UtcNow;
+            aviso.RevisadoPor = revisadoPor;
+            aviso.MotivoRechazo = motivoClean;
+
+            if (aviso.IncluyeAfiliacionClub && aviso.Club != null)
+            {
+                var hayOtroPendiente = await _context.AvisosPago
+                    .AnyAsync(a => a.Id != aviso.Id
+                        && a.IdClub == aviso.IdClub
+                        && a.IncluyeAfiliacionClub
+                        && a.Estado == 0);
+                if (!hayOtroPendiente)
+                    aviso.Club.SolicitudPagoPendiente = false;
+            }
+
+            await _context.SaveChangesAsync();
+
+            var atletasIds = ParseAtletasIds(aviso.AtletasIdsJson);
+            await NotificarResultadoAvisoAlClubAsync(
+                aviso,
+                aprobado: false,
+                motivoRechazo: motivoClean,
+                revisadoPor: revisadoPor,
+                revisorUsuarioId: revisorUsuarioId,
+                cantidadAtletas: atletasIds.Count,
+                sistemaOrigen: sistemaOrigen);
+
+            await _auditService.RegistrarAccionAsync(
+                "AVISO_PAGO_RECHAZADO",
+                $"Se rechazó el aviso de pago #{aviso.Id} de '{aviso.Club?.Nombre ?? $"Club #{aviso.IdClub}"}' (Ref: {aviso.Referencia}). Motivo: {motivoClean}",
+                revisadoPor,
+                "Pagos");
+
+            var hydrated = await HydrateAvisosAsync(new List<AvisoPago> { aviso });
+            return hydrated[0];
+        }
+
+        private async Task NotificarResultadoAvisoAlClubAsync(
+            AvisoPago aviso,
+            bool aprobado,
+            string? motivoRechazo,
+            string revisadoPor,
+            int? revisorUsuarioId,
+            int cantidadAtletas,
+            string sistemaOrigen)
+        {
+            int? remitenteId = revisorUsuarioId;
+            if (!remitenteId.HasValue && !string.IsNullOrWhiteSpace(revisadoPor))
+            {
+                remitenteId = await _context.Usuarios
+                    .AsNoTracking()
+                    .Where(u => u.Username == revisadoPor)
+                    .Select(u => (int?)u.IdUsuario)
+                    .FirstOrDefaultAsync();
+            }
+            if (!remitenteId.HasValue) return;
+
+            var destinatarios = new List<int>();
+            if (aviso.EnviadoPorUsuarioId.HasValue && aviso.EnviadoPorUsuarioId.Value != remitenteId.Value)
+            {
+                destinatarios.Add(aviso.EnviadoPorUsuarioId.Value);
+            }
+            else
+            {
+                destinatarios = await _context.Usuarios
+                    .AsNoTracking()
+                    .Where(u => u.EstaActivo
+                        && u.IdClub == aviso.IdClub
+                        && u.IdUsuario != remitenteId.Value)
+                    .Select(u => u.IdUsuario)
+                    .ToListAsync();
+            }
+
+            if (destinatarios.Count == 0) return;
+
+            var sistema = NormalizeSistemaOrigen(sistemaOrigen);
+            var ahora = DateTime.UtcNow;
+            var asunto = aprobado
+                ? $"Pago aprobado — Aviso #{aviso.Id} (Ref: {aviso.Referencia})"
+                : $"Aviso de pago #{aviso.Id} rechazado (Ref: {aviso.Referencia})";
+            if (asunto.Length > 150) asunto = asunto[..150];
+
+            var cuerpo = aprobado
+                ? $"La federación corroboró y aprobó tu aviso de pago #{aviso.Id} por {FormatMoneyAr(aviso.MontoInformado)} ({aviso.MedioPago}, Ref: {aviso.Referencia}).\n\n" +
+                  $"Estados actualizados a Pagado: {cantidadAtletas} atleta(s)" +
+                  (aviso.IncluyeAfiliacionClub ? " y la afiliación anual del club." : ".")
+                : $"La federación no pudo aprobar tu aviso de pago #{aviso.Id} por {FormatMoneyAr(aviso.MontoInformado)} (Ref: {aviso.Referencia}).\n\n" +
+                  $"Motivo: {motivoRechazo}\n\nPodés revisar los datos y enviar un nuevo aviso desde Pagos.";
+
+            foreach (var destId in destinatarios.Distinct())
+            {
+                var hilo = new Hilo
+                {
+                    Asunto = asunto,
+                    SistemaOrigen = sistema,
+                    CreadoEn = ahora,
+                    UltimoMensajeEn = ahora
+                };
+                var mensaje = new Mensaje
+                {
+                    Hilo = hilo,
+                    RemitenteId = remitenteId.Value,
+                    DestinatarioId = destId,
+                    Cuerpo = cuerpo,
+                    EnviadoEn = ahora
+                };
+                _context.Hilos.Add(hilo);
+                _context.Mensajes.Add(mensaje);
+            }
+
+            await _context.SaveChangesAsync();
         }
     }
 }

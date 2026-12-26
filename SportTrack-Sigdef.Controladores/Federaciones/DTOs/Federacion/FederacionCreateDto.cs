@@ -41,6 +41,9 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Federacion
         [MaxLength(60)]
         public string? NombreBeca2 { get; set; }
 
+        public decimal? TarifaAtleta { get; set; }
+        public decimal? TarifaClub { get; set; }
+
         // SaaS fields
         public int? PlanSaaSId { get; set; }
         public DateTime? FechaAltaPlan { get; set; }
