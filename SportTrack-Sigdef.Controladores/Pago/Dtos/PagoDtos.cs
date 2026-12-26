@@ -20,6 +20,9 @@ namespace SportTrack_Sigdef.Controladores.Pago.Dtos
         public string? Referencia { get; set; }
         public string? RegistradoPor { get; set; }
         public string? Notas { get; set; }
+        public int? AvisoPagoId { get; set; }
+        public string? ComprobanteUrl { get; set; }
+        public string? ComprobanteNombre { get; set; }
     }
 
     public class RegistrarPagoDto
@@ -61,6 +64,9 @@ namespace SportTrack_Sigdef.Controladores.Pago.Dtos
         public DateTime? FechaRevision { get; set; }
         public string? RevisadoPor { get; set; }
         public string? MotivoRechazo { get; set; }
+        public string? ComprobanteUrl { get; set; }
+        public string? ComprobanteNombre { get; set; }
+        public string? ComprobanteContentType { get; set; }
     }
 
     public class CrearAvisoPagoDto

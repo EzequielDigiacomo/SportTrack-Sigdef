@@ -1,10 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SportTrack_Sigdef.Controladores.Pago;
 using SportTrack_Sigdef.Controladores.Pago.Dtos;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace SportTrack_Sigdef.Controllers.Pagos
@@ -151,18 +155,76 @@ namespace SportTrack_Sigdef.Controllers.Pagos
         }
 
         [HttpPost("avisos")]
-        public async Task<ActionResult<AvisoPagoDto>> CrearAviso([FromBody] CrearAvisoPagoDto dto)
+        [RequestSizeLimit(7 * 1024 * 1024)]
+        public async Task<ActionResult<AvisoPagoDto>> CrearAviso()
         {
             var clubClaim = User.FindFirst("ClubId")?.Value;
             if (!int.TryParse(clubClaim, out int clubId) || clubId <= 0)
                 return BadRequest(new { message = "Tu usuario no está asociado a un club." });
+
+            CrearAvisoPagoDto? dto;
+            IFormFile? comprobante = null;
+
+            if (Request.HasFormContentType)
+            {
+                var form = await Request.ReadFormAsync();
+                var incluyeRaw = form["incluyeAfiliacionClub"].FirstOrDefault();
+                var incluyeClub = string.Equals(incluyeRaw, "true", StringComparison.OrdinalIgnoreCase)
+                                  || incluyeRaw == "1";
+
+                var montoRaw = (form["montoInformado"].FirstOrDefault() ?? string.Empty).Trim().Replace(',', '.');
+                decimal.TryParse(montoRaw, NumberStyles.Number, CultureInfo.InvariantCulture, out var monto);
+
+                var atletasIds = new List<int>();
+                var atletasJson = form["atletasIdsJson"].FirstOrDefault() ?? form["atletasIds"].FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(atletasJson) && atletasJson.TrimStart().StartsWith('['))
+                {
+                    try
+                    {
+                        atletasIds = JsonSerializer.Deserialize<List<int>>(atletasJson) ?? new List<int>();
+                    }
+                    catch
+                    {
+                        return BadRequest(new { message = "El listado de atletas tiene un formato inválido." });
+                    }
+                }
+                else
+                {
+                    foreach (var val in form["atletasIds"])
+                    {
+                        if (int.TryParse(val, out var pid) && pid > 0)
+                            atletasIds.Add(pid);
+                    }
+                }
+
+                dto = new CrearAvisoPagoDto
+                {
+                    IncluyeAfiliacionClub = incluyeClub,
+                    AtletasIds = atletasIds,
+                    MontoInformado = monto,
+                    MedioPago = form["medioPago"].FirstOrDefault() ?? string.Empty,
+                    Referencia = form["referencia"].FirstOrDefault() ?? string.Empty,
+                    Notas = form["notas"].FirstOrDefault()
+                };
+
+                comprobante = form.Files.GetFile("comprobante") ?? form.Files.FirstOrDefault();
+            }
+            else
+            {
+                dto = await JsonSerializer.DeserializeAsync<CrearAvisoPagoDto>(
+                    Request.Body,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+
+            if (dto == null)
+                return BadRequest(new { message = "Datos del aviso inválidos." });
 
             var username = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
                            ?? User.FindFirst(ClaimTypes.Name)?.Value
                            ?? "Club";
             var clientApp = Request.Headers["X-Client-App"].FirstOrDefault() ?? "sigdef";
 
-            var result = await _pagoService.CrearAvisoPagoAsync(dto, clubId, null, username, clientApp);
+            var result = await _pagoService.CrearAvisoPagoAsync(dto, clubId, null, username, clientApp, comprobante);
             return Ok(result);
         }
 

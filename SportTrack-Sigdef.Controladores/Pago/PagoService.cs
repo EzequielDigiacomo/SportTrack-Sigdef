@@ -1,6 +1,12 @@
+using CloudinaryDotNet;
+using CloudinaryDotNet.Actions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SportTrack_Sigdef.AccesoDatos;
 using SportTrack_Sigdef.Controladores.Audit;
+using SportTrack_Sigdef.Controladores.Documentacion;
 using SportTrack_Sigdef.Controladores.Exceptions;
 using SportTrack_Sigdef.Controladores.Pago.Dtos;
 using SportTrack_Sigdef.Entidades.Entidades;
@@ -8,6 +14,7 @@ using SportTrack_Sigdef.Entidades.Enums;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -19,11 +26,33 @@ namespace SportTrack_Sigdef.Controladores.Pago
     {
         private readonly SportTrackDbContext _context;
         private readonly IAuditService _auditService;
+        private readonly Cloudinary? _cloudinary;
+        private readonly bool _cloudinaryConfigured;
+        private readonly string _cloudName;
+        private readonly ILogger<PagoService> _logger;
 
-        public PagoService(SportTrackDbContext context, IAuditService auditService)
+        public PagoService(
+            SportTrackDbContext context,
+            IAuditService auditService,
+            IOptions<CloudinarySettings> cloudinaryOptions,
+            ILogger<PagoService> logger)
         {
             _context = context;
             _auditService = auditService;
+            _logger = logger;
+
+            var settings = cloudinaryOptions?.Value ?? new CloudinarySettings();
+            _cloudName = settings.CloudName?.Trim() ?? string.Empty;
+            _cloudinaryConfigured =
+                !string.IsNullOrWhiteSpace(settings.CloudName)
+                && !string.IsNullOrWhiteSpace(settings.ApiKey)
+                && !string.IsNullOrWhiteSpace(settings.ApiSecret);
+
+            if (_cloudinaryConfigured)
+            {
+                _cloudinary = new Cloudinary(new Account(settings.CloudName, settings.ApiKey, settings.ApiSecret));
+                _cloudinary.Api.Secure = true;
+            }
         }
 
         public async Task<IEnumerable<PagoDto>> GetHistorialPagosAsync(int? fedId, string? role)
@@ -100,7 +129,10 @@ namespace SportTrack_Sigdef.Controladores.Pago
                 FechaPago = p.FechaPago,
                 Referencia = p.Referencia,
                 RegistradoPor = p.RegistradoPor,
-                Notas = p.Notas
+                Notas = p.Notas,
+                AvisoPagoId = p.AvisoPagoId,
+                ComprobanteUrl = p.ComprobanteUrl,
+                ComprobanteNombre = p.ComprobanteNombre
             });
         }
 
@@ -465,7 +497,10 @@ namespace SportTrack_Sigdef.Controladores.Pago
                     FechaEnvio = a.FechaEnvio,
                     FechaRevision = a.FechaRevision,
                     RevisadoPor = a.RevisadoPor,
-                    MotivoRechazo = a.MotivoRechazo
+                    MotivoRechazo = a.MotivoRechazo,
+                    ComprobanteUrl = a.ComprobanteUrl,
+                    ComprobanteNombre = a.ComprobanteNombre,
+                    ComprobanteContentType = a.ComprobanteContentType
                 };
             }).ToList();
         }
@@ -510,9 +545,22 @@ namespace SportTrack_Sigdef.Controladores.Pago
             int clubId,
             int? usuarioId,
             string username,
-            string sistemaOrigen)
+            string sistemaOrigen,
+            IFormFile? comprobante = null)
         {
             if (dto == null) throw new BadRequestException("Datos del aviso requeridos.");
+
+            if (comprobante != null)
+            {
+                try
+                {
+                    FileUploadRules.Validate(comprobante);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new BadRequestException(ex.Message);
+                }
+            }
 
             var club = await _context.Clubes
                 .Include(c => c.Federacion)
@@ -547,7 +595,7 @@ namespace SportTrack_Sigdef.Controladores.Pago
             if (notas != null && notas.Length > 1000) notas = notas[..1000];
 
             // Verificar que los atletas pertenezcan al club
-            var atletasDelClub = new List<(int Id, string Nombre, string Dni)>();
+            var atletasDelClub = new List<(int Id, string Nombre, string Apellido, string NombreCompleto, string Dni)>();
             if (atletasIds.Count > 0)
             {
                 var found = await _context.AtletasFederados
@@ -557,7 +605,8 @@ namespace SportTrack_Sigdef.Controladores.Pago
                     .Select(af => new
                     {
                         af.ParticipanteId,
-                        Nombre = af.Participante != null ? (af.Participante.Nombre + " " + af.Participante.Apellido).Trim() : "",
+                        Nombre = af.Participante != null ? af.Participante.Nombre : "",
+                        Apellido = af.Participante != null ? af.Participante.Apellido : "",
                         Dni = af.Participante != null ? af.Participante.Dni : ""
                     })
                     .ToListAsync();
@@ -565,7 +614,14 @@ namespace SportTrack_Sigdef.Controladores.Pago
                 if (found.Count != atletasIds.Count)
                     throw new BadRequestException("Alguno de los atletas seleccionados no pertenece a tu club.");
 
-                atletasDelClub = found.Select(x => (x.ParticipanteId, x.Nombre, x.Dni ?? string.Empty)).ToList();
+                atletasDelClub = found
+                    .Select(x => (
+                        x.ParticipanteId,
+                        x.Nombre ?? string.Empty,
+                        x.Apellido ?? string.Empty,
+                        $"{x.Nombre} {x.Apellido}".Trim(),
+                        x.Dni ?? string.Empty))
+                    .ToList();
             }
 
             // Resolver IdUsuario del remitente si no vino en el parámetro
@@ -580,6 +636,7 @@ namespace SportTrack_Sigdef.Controladores.Pago
             }
 
             var ahora = DateTime.UtcNow;
+            var solicitudClubPrevia = club.SolicitudPagoPendiente;
             var aviso = new AvisoPago
             {
                 IdFederacion = club.IdFederacion.Value,
@@ -605,6 +662,26 @@ namespace SportTrack_Sigdef.Controladores.Pago
 
             await _context.SaveChangesAsync();
 
+            if (comprobante != null)
+            {
+                try
+                {
+                    var upload = await UploadComprobanteAsync(comprobante, aviso, club, atletasDelClub, ahora);
+                    aviso.ComprobanteUrl = upload.Url;
+                    aviso.ComprobantePublicId = upload.PublicId;
+                    aviso.ComprobanteNombre = upload.Nombre;
+                    aviso.ComprobanteContentType = upload.ContentType;
+                    await _context.SaveChangesAsync();
+                }
+                catch
+                {
+                    _context.AvisosPago.Remove(aviso);
+                    club.SolicitudPagoPendiente = solicitudClubPrevia;
+                    await _context.SaveChangesAsync();
+                    throw;
+                }
+            }
+
             // Enviar mensaje interno automático a los Admin de la federación
             if (remitenteUsuarioId.HasValue)
             {
@@ -628,6 +705,8 @@ namespace SportTrack_Sigdef.Controladores.Pago
                     sb.AppendLine($"• Monto abonado: {FormatMoneyAr(aviso.MontoInformado)}");
                     sb.AppendLine($"• Medio de pago: {aviso.MedioPago}");
                     sb.AppendLine($"• Referencia / Comprobante: {aviso.Referencia}");
+                    if (!string.IsNullOrWhiteSpace(aviso.ComprobanteNombre))
+                        sb.AppendLine($"• Comprobante adjunto: {aviso.ComprobanteNombre}");
                     if (aviso.IncluyeAfiliacionClub)
                         sb.AppendLine("• Incluye: Afiliación anual del club");
                     if (atletasDelClub.Count > 0)
@@ -636,7 +715,7 @@ namespace SportTrack_Sigdef.Controladores.Pago
                         foreach (var a in atletasDelClub.Take(35))
                         {
                             var dniPart = string.IsNullOrWhiteSpace(a.Dni) ? "" : $" (DNI {a.Dni})";
-                            sb.AppendLine($"   - {a.Nombre}{dniPart}");
+                            sb.AppendLine($"   - {a.NombreCompleto}{dniPart}");
                         }
                         if (atletasDelClub.Count > 35)
                             sb.AppendLine($"   ... y {atletasDelClub.Count - 35} atleta(s) más.");
@@ -679,13 +758,210 @@ namespace SportTrack_Sigdef.Controladores.Pago
             await _auditService.RegistrarAccionAsync(
                 "AVISO_PAGO_ENVIADO",
                 $"Club '{club.Nombre}' envió aviso de pago #{aviso.Id} por {FormatMoneyAr(aviso.MontoInformado)} ({aviso.MedioPago}, Ref: {aviso.Referencia}) — {atletasIds.Count} atleta(s)" +
-                (aviso.IncluyeAfiliacionClub ? " + afiliación club." : "."),
+                (aviso.IncluyeAfiliacionClub ? " + afiliación club" : "") +
+                (!string.IsNullOrWhiteSpace(aviso.ComprobanteNombre) ? " (con comprobante adjunto)." : "."),
                 username,
                 "Pagos");
 
             aviso.Club = club;
             var hydrated = await HydrateAvisosAsync(new List<AvisoPago> { aviso });
             return hydrated[0];
+        }
+
+        private async Task<(string Url, string? PublicId, string Nombre, string ContentType)> UploadComprobanteAsync(
+            IFormFile file,
+            AvisoPago aviso,
+            Entidades.Entidades.Club club,
+            List<(int Id, string Nombre, string Apellido, string NombreCompleto, string Dni)> atletas,
+            DateTime ahora)
+        {
+            var nombreOriginal = Path.GetFileName(file.FileName ?? "comprobante");
+            if (nombreOriginal.Length > 260) nombreOriginal = nombreOriginal[..260];
+            var contentType = string.IsNullOrWhiteSpace(file.ContentType)
+                ? "application/octet-stream"
+                : file.ContentType.Trim();
+            if (contentType.Length > 100) contentType = contentType[..100];
+
+            if (!_cloudinaryConfigured || _cloudinary == null)
+            {
+                _logger.LogWarning(
+                    "Upload comprobante SIN Cloudinary (fallback BD). avisoId={AvisoId} clubId={ClubId}",
+                    aviso.Id, club.IdClub);
+
+                await using var ms = new MemoryStream();
+                await file.CopyToAsync(ms);
+                var base64 = Convert.ToBase64String(ms.ToArray());
+                return ($"data:{contentType};base64,{base64}", null, nombreOriginal, contentType);
+            }
+
+            var (folder, publicIdValue, tags) = BuildComprobanteCloudinaryPath(aviso, club, atletas, ahora);
+            var contextDict = new StringDictionary
+            {
+                { "aviso_id", aviso.Id.ToString(CultureInfo.InvariantCulture) },
+                { "federacion_id", aviso.IdFederacion.ToString(CultureInfo.InvariantCulture) },
+                { "club_id", aviso.IdClub.ToString(CultureInfo.InvariantCulture) },
+                { "monto", aviso.MontoInformado.ToString("0.00", CultureInfo.InvariantCulture) },
+                { "medio_pago", aviso.MedioPago },
+                { "referencia", aviso.Referencia },
+                { "incluye_club", aviso.IncluyeAfiliacionClub ? "true" : "false" },
+                { "atletas_count", atletas.Count.ToString(CultureInfo.InvariantCulture) }
+            };
+            if (atletas.Count > 0)
+            {
+                contextDict["atletas_ids"] = string.Join(",", atletas.Take(50).Select(a => a.Id));
+            }
+
+            await using var stream = file.OpenReadStream();
+            string urlArchivo;
+            string? publicId;
+
+            if (contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                var imageParams = new ImageUploadParams
+                {
+                    File = new FileDescription(nombreOriginal, stream),
+                    Folder = folder,
+                    PublicId = publicIdValue,
+                    Tags = tags,
+                    Context = contextDict
+                };
+                var imageResult = await _cloudinary.UploadAsync(imageParams);
+                if (imageResult.Error != null)
+                    throw new InvalidOperationException($"Cloudinary: {imageResult.Error.Message}");
+
+                urlArchivo = imageResult.SecureUrl?.ToString() ?? imageResult.Url?.ToString()
+                    ?? throw new InvalidOperationException("Cloudinary no devolvió URL.");
+                publicId = imageResult.PublicId;
+            }
+            else
+            {
+                var rawParams = new RawUploadParams
+                {
+                    File = new FileDescription(nombreOriginal, stream),
+                    Folder = folder,
+                    PublicId = publicIdValue,
+                    Tags = tags,
+                    Context = contextDict
+                };
+                var rawResult = await _cloudinary.UploadAsync(rawParams);
+                if (rawResult.Error != null)
+                    throw new InvalidOperationException($"Cloudinary: {rawResult.Error.Message}");
+
+                urlArchivo = rawResult.SecureUrl?.ToString() ?? rawResult.Url?.ToString()
+                    ?? throw new InvalidOperationException("Cloudinary no devolvió URL.");
+                publicId = rawResult.PublicId;
+            }
+
+            _logger.LogInformation(
+                "Upload comprobante Cloudinary OK. cloud={CloudName} folder={Folder} publicId={PublicId} avisoId={AvisoId}",
+                _cloudName, folder, publicId, aviso.Id);
+
+            return (urlArchivo, publicId, nombreOriginal, contentType);
+        }
+
+        /// <summary>
+        /// Opción A — Carpetas bajo sigdef/{federacion}/{club}/pagos/:
+        /// - Solo club: sigdef/fed-.../club-.../pagos/afiliacion-club/{anio}/aviso-{id}_{fecha}_afiliacion-club
+        /// - Individual (1 atleta): sigdef/fed-.../club-.../pagos/individual/persona-{id}-{apellido-nombre}/aviso-{id}_{fecha}
+        /// - Grupal / Total (2+ atletas o atletas + club): sigdef/fed-.../club-.../pagos/grupales/{anio}/aviso-{id}_{fecha}_{N}-atletas
+        /// </summary>
+        private static (string Folder, string PublicId, string Tags) BuildComprobanteCloudinaryPath(
+            AvisoPago aviso,
+            Entidades.Entidades.Club club,
+            List<(int Id, string Nombre, string Apellido, string NombreCompleto, string Dni)> atletas,
+            DateTime ahora)
+        {
+            var fed = club.Federacion;
+            var fedSegment = fed != null
+                ? $"fed-{fed.IdFederacion}-{Slug(fed.Sigla ?? fed.Nombre)}"
+                : $"fed-{aviso.IdFederacion}";
+
+            var clubSegment = $"club-{club.IdClub}-{Slug(club.Siglas ?? club.Nombre)}";
+            var timestamp = ahora.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+            var anio = ahora.Year.ToString(CultureInfo.InvariantCulture);
+
+            var tags = new List<string>
+            {
+                "comprobante",
+                $"fed-{aviso.IdFederacion}",
+                $"club-{club.IdClub}",
+                $"aviso-{aviso.Id}"
+            };
+
+            if (atletas.Count == 0 && aviso.IncluyeAfiliacionClub)
+            {
+                tags.Add("afiliacion-club");
+                return (
+                    $"sigdef/{fedSegment}/{clubSegment}/pagos/afiliacion-club/{anio}",
+                    $"aviso-{aviso.Id}_{timestamp}_afiliacion-club",
+                    string.Join(",", tags));
+            }
+
+            if (atletas.Count == 1 && !aviso.IncluyeAfiliacionClub)
+            {
+                var atleta = atletas[0];
+                var personaLabel = $"{atleta.Apellido}-{atleta.Nombre}".Trim('-');
+                var personaSegment = $"persona-{atleta.Id}-{Slug(personaLabel)}";
+                tags.Add("individual");
+                tags.Add($"persona-{atleta.Id}");
+                return (
+                    $"sigdef/{fedSegment}/{clubSegment}/pagos/individual/{personaSegment}",
+                    $"aviso-{aviso.Id}_{timestamp}",
+                    string.Join(",", tags));
+            }
+
+            tags.Add("grupal");
+            if (aviso.IncluyeAfiliacionClub) tags.Add("afiliacion-club");
+            foreach (var a in atletas.Take(20))
+            {
+                tags.Add($"persona-{a.Id}");
+            }
+
+            var suffix = aviso.IncluyeAfiliacionClub
+                ? $"club+{atletas.Count}-atletas"
+                : $"{atletas.Count}-atletas";
+
+            return (
+                $"sigdef/{fedSegment}/{clubSegment}/pagos/grupales/{anio}",
+                $"aviso-{aviso.Id}_{timestamp}_{suffix}",
+                string.Join(",", tags));
+        }
+
+        private static string Slug(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "sin-nombre";
+
+            var normalized = value.Trim().ToLowerInvariant()
+                .Replace('á', 'a').Replace('à', 'a').Replace('ä', 'a').Replace('â', 'a')
+                .Replace('é', 'e').Replace('è', 'e').Replace('ë', 'e').Replace('ê', 'e')
+                .Replace('í', 'i').Replace('ì', 'i').Replace('ï', 'i').Replace('î', 'i')
+                .Replace('ó', 'o').Replace('ò', 'o').Replace('ö', 'o').Replace('ô', 'o')
+                .Replace('ú', 'u').Replace('ù', 'u').Replace('ü', 'u').Replace('û', 'u')
+                .Replace('ñ', 'n').Replace('ç', 'c');
+
+            var sb = new StringBuilder(normalized.Length);
+            var lastWasDash = false;
+
+            foreach (var ch in normalized)
+            {
+                if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
+                {
+                    sb.Append(ch);
+                    lastWasDash = false;
+                }
+                else if (ch is ' ' or '_' or '-' or '.')
+                {
+                    if (!lastWasDash && sb.Length > 0)
+                    {
+                        sb.Append('-');
+                        lastWasDash = true;
+                    }
+                }
+            }
+
+            var slug = sb.ToString().Trim('-');
+            if (string.IsNullOrEmpty(slug)) return "sin-nombre";
+            return slug.Length <= 40 ? slug : slug[..40].TrimEnd('-');
         }
 
         public async Task<AvisoPagoDto> AprobarAvisoPagoAsync(
@@ -753,7 +1029,10 @@ namespace SportTrack_Sigdef.Controladores.Pago
                     Referencia = aviso.Referencia,
                     Notas = notasBase,
                     RegistradoPor = revisadoPor,
-                    FechaPago = ahora
+                    FechaPago = ahora,
+                    AvisoPagoId = aviso.Id,
+                    ComprobanteUrl = aviso.ComprobanteUrl,
+                    ComprobanteNombre = aviso.ComprobanteNombre
                 });
             }
 
@@ -795,7 +1074,10 @@ namespace SportTrack_Sigdef.Controladores.Pago
                         Referencia = aviso.Referencia,
                         Notas = notasBase,
                         RegistradoPor = revisadoPor,
-                        FechaPago = ahora
+                        FechaPago = ahora,
+                        AvisoPagoId = aviso.Id,
+                        ComprobanteUrl = aviso.ComprobanteUrl,
+                        ComprobanteNombre = aviso.ComprobanteNombre
                     });
                 }
             }

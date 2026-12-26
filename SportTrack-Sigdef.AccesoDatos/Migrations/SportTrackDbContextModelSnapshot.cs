@@ -243,6 +243,21 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                         .HasColumnType("text")
                         .HasDefaultValue("[]");
 
+                    b.Property<string>("ComprobanteContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ComprobanteNombre")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<string>("ComprobantePublicId")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("ComprobanteUrl")
+                        .HasColumnType("text");
+
                     b.Property<string>("EnviadoPor")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -1485,8 +1500,17 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AvisoPagoId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("ClubId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ComprobanteNombre")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ComprobanteUrl")
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("FechaPago")
                         .ValueGeneratedOnAdd()

@@ -1,4 +1,5 @@
-﻿using SportTrack_Sigdef.Controladores.Pago.Dtos;
+﻿using Microsoft.AspNetCore.Http;
+using SportTrack_Sigdef.Controladores.Pago.Dtos;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -17,7 +18,7 @@ namespace SportTrack_Sigdef.Controladores.Pago
 
         // Avisos de pago enviados por clubes a la federación
         Task<IEnumerable<AvisoPagoDto>> GetAvisosPagoAsync(int? fedId, int? clubId, string? role);
-        Task<AvisoPagoDto> CrearAvisoPagoAsync(CrearAvisoPagoDto dto, int clubId, int? usuarioId, string username, string sistemaOrigen);
+        Task<AvisoPagoDto> CrearAvisoPagoAsync(CrearAvisoPagoDto dto, int clubId, int? usuarioId, string username, string sistemaOrigen, IFormFile? comprobante = null);
         Task<AvisoPagoDto> AprobarAvisoPagoAsync(int avisoId, int? scopedFedId, bool isGlobalAdmin, string revisadoPor, int? revisorUsuarioId, string sistemaOrigen);
         Task<AvisoPagoDto> RechazarAvisoPagoAsync(int avisoId, string motivo, int? scopedFedId, bool isGlobalAdmin, string revisadoPor, int? revisorUsuarioId, string sistemaOrigen);
     }

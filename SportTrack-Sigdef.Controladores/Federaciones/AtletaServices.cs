@@ -896,19 +896,17 @@ namespace SportTrack_Sigdef.Controladores.Services
                     });
                 }
 
-                // Solo habilitado cuando la persona también es Delegado o Tutor
-                var esDelegado = await _context.DelegadosClub.AnyAsync(d => d.IdParticipante == id)
-                    || await _context.Usuarios.AnyAsync(u =>
-                        u.ParticipanteId == id &&
-                        u.RolFederacion != null &&
-                        u.RolFederacion.ToLower() == "club");
-                var esTutor = await _context.Tutores.AnyAsync(t => t.ParticipanteId == id);
+                // Solo habilitado cuando la persona también es Delegado, Tutor o Entrenador
+                var roles = await LoadSecondaryRolesAsync(new List<int> { id });
+                var esDelegado = roles.Delegados.Contains(id);
+                var esTutor = roles.Tutores.Contains(id);
+                var esEntrenador = roles.Entrenadores.Contains(id);
 
-                if (!esDelegado && !esTutor)
+                if (!esDelegado && !esTutor && !esEntrenador)
                 {
                     return new BadRequestObjectResult(new
                     {
-                        error = "La opción 'Dejar de ser atleta' solo está disponible cuando la persona también es Delegado o Tutor."
+                        error = "La opción 'Dejar de ser atleta' solo está disponible cuando la persona también es Delegado, Tutor o Entrenador."
                     });
                 }
 
@@ -955,6 +953,7 @@ namespace SportTrack_Sigdef.Controladores.Services
                 var rolesConservados = new List<string>();
                 if (esDelegado) rolesConservados.Add("Delegado");
                 if (esTutor) rolesConservados.Add("Tutor");
+                if (esEntrenador) rolesConservados.Add("Entrenador");
                 var rolesTexto = string.Join(" / ", rolesConservados);
 
                 var tuvoInscripciones = inscripciones.Count > 0;
@@ -1526,6 +1525,13 @@ namespace SportTrack_Sigdef.Controladores.Services
                 "Fichajes");
         }
 
+        private static string NormalizeDigits(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            var chars = value.Where(char.IsDigit).ToArray();
+            return chars.Length > 0 ? new string(chars) : string.Empty;
+        }
+
         private async Task<(HashSet<int> Delegados, HashSet<int> Tutores, HashSet<int> Entrenadores)> LoadSecondaryRolesAsync(List<int> ids)
         {
             var delegadosFromTabla = await _context.DelegadosClub.AsNoTracking()
@@ -1533,13 +1539,41 @@ namespace SportTrack_Sigdef.Controladores.Services
                 .Select(d => d.IdParticipante!.Value)
                 .ToListAsync();
 
-            var delegadosFromUsuarios = await _context.Usuarios.AsNoTracking()
-                .Where(u => u.ParticipanteId.HasValue
-                    && ids.Contains(u.ParticipanteId.Value)
-                    && u.RolFederacion != null
-                    && u.RolFederacion.ToLower() == "club")
-                .Select(u => u.ParticipanteId!.Value)
+            var usuariosClub = await _context.Usuarios.AsNoTracking()
+                .Where(u => u.RolFederacion != null && u.RolFederacion.ToLower() == "club")
+                .Select(u => new { u.ParticipanteId, u.Dni, u.Username })
                 .ToListAsync();
+
+            var delegadosSet = new HashSet<int>(delegadosFromTabla);
+            var clubDocDigits = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var u in usuariosClub)
+            {
+                if (u.ParticipanteId.HasValue && ids.Contains(u.ParticipanteId.Value))
+                {
+                    delegadosSet.Add(u.ParticipanteId.Value);
+                }
+                var d1 = NormalizeDigits(u.Dni);
+                if (d1.Length >= 6) clubDocDigits.Add(d1);
+                var d2 = NormalizeDigits(u.Username);
+                if (d2.Length >= 6) clubDocDigits.Add(d2);
+            }
+
+            if (clubDocDigits.Count > 0)
+            {
+                var participantesDocs = await _context.Participantes.AsNoTracking()
+                    .Where(p => ids.Contains(p.ParticipanteId) && p.Dni != null && p.Dni != "")
+                    .Select(p => new { p.ParticipanteId, p.Dni })
+                    .ToListAsync();
+
+                foreach (var p in participantesDocs)
+                {
+                    var pDigits = NormalizeDigits(p.Dni);
+                    if (pDigits.Length >= 6 && clubDocDigits.Contains(pDigits))
+                    {
+                        delegadosSet.Add(p.ParticipanteId);
+                    }
+                }
+            }
 
             var tutores = await _context.Tutores.AsNoTracking()
                 .Where(t => ids.Contains(t.ParticipanteId))
@@ -1550,9 +1584,6 @@ namespace SportTrack_Sigdef.Controladores.Services
                 .Where(e => ids.Contains(e.ParticipanteId))
                 .Select(e => e.ParticipanteId)
                 .ToListAsync();
-
-            var delegadosSet = new HashSet<int>(delegadosFromTabla);
-            delegadosSet.UnionWith(delegadosFromUsuarios);
 
             return (delegadosSet, new HashSet<int>(tutores), new HashSet<int>(entrenadores));
         }

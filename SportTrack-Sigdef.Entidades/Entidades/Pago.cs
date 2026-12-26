@@ -21,5 +21,9 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         public string? Referencia { get; set; } // Número de transferencia, recibo, etc.
         public string? RegistradoPor { get; set; } // Nombre de usuario del administrador
         public string? Notas { get; set; }
+
+        public int? AvisoPagoId { get; set; }
+        public string? ComprobanteUrl { get; set; }
+        public string? ComprobanteNombre { get; set; }
     }
 }

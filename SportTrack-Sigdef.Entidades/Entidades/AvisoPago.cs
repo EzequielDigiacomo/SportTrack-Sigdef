@@ -46,5 +46,16 @@ namespace SportTrack_Sigdef.Entidades.Entidades
 
         [MaxLength(500)]
         public string? MotivoRechazo { get; set; }
+
+        public string? ComprobanteUrl { get; set; }
+
+        [MaxLength(300)]
+        public string? ComprobantePublicId { get; set; }
+
+        [MaxLength(260)]
+        public string? ComprobanteNombre { get; set; }
+
+        [MaxLength(100)]
+        public string? ComprobanteContentType { get; set; }
     }
 }
