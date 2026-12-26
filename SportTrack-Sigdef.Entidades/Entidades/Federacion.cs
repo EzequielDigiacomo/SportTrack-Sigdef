@@ -45,6 +45,13 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         [MaxLength(100)]
         public string EmailCobro { get; set; } = string.Empty;
 
+        // Configuración personalizable por federación (etiquetas de becas)
+        [MaxLength(60)]
+        public string NombreBeca1 { get; set; } = "ENARD";
+
+        [MaxLength(60)]
+        public string NombreBeca2 { get; set; } = "SDN";
+
         public virtual ICollection<DelegadoFederacionClub> DelegadosClub { get; set; } = new List<DelegadoFederacionClub>();
         public virtual ICollection<Club> Clubes { get; set; } = new List<Club>();
         public virtual ICollection<Usuario> Usuarios { get; set; } = new List<Usuario>();

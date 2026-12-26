@@ -21,6 +21,10 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Federacion
         public string TitularCuenta { get; set; } = string.Empty;
         public string EmailCobro { get; set; } = string.Empty;
 
+        // Configuración personalizable por federación
+        public string NombreBeca1 { get; set; } = "ENARD";
+        public string NombreBeca2 { get; set; } = "SDN";
+
         // SaaS Properties
         public int? PlanSaaSId { get; set; }
         public DateTime? FechaAltaPlan { get; set; }

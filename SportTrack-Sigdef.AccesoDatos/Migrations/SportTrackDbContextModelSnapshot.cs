@@ -1125,6 +1125,20 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("NombreBeca1")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasDefaultValue("ENARD");
+
+                    b.Property<string>("NombreBeca2")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasDefaultValue("SDN");
+
                     b.Property<string>("NumeroCuenta")
                         .IsRequired()
                         .HasMaxLength(50)

@@ -716,14 +716,39 @@ namespace SportTrack_Sigdef.Controladores.Services
                     AtletaFederacion.MotivoRevision = null;
                 }
 
-                if (cambiaClub)
+                // Sincronizar Participante.CategoriaId con la categoría de SIGDEF cuando se edita
+                var participanteSync = await _context.Participantes.FindAsync(id);
+                if (participanteSync != null)
                 {
-                    var participante = await _context.Participantes.FindAsync(id);
-                    if (participante != null)
+                    if (atletaCreateDto.Categoria.HasValue)
                     {
-                        participante.IdClub = atletaCreateDto.IdClub;
+                        int? dbCategoriaId = atletaCreateDto.Categoria.Value switch
+                        {
+                            CategoriaEdad.Preinfantil => 1,
+                            CategoriaEdad.Infantil => 2,
+                            CategoriaEdad.Menores => 3,
+                            CategoriaEdad.Cadete => 4,
+                            CategoriaEdad.Junior => 5,
+                            CategoriaEdad.Sub21 => 6,
+                            CategoriaEdad.Sub23 => 6,
+                            CategoriaEdad.Senior => 7,
+                            CategoriaEdad.MasterA => 8,
+                            _ => null
+                        };
+                        if (dbCategoriaId.HasValue)
+                        {
+                            participanteSync.CategoriaId = dbCategoriaId.Value;
+                        }
                     }
 
+                    if (cambiaClub)
+                    {
+                        participanteSync.IdClub = atletaCreateDto.IdClub;
+                    }
+                }
+
+                if (cambiaClub)
+                {
                     await _auditService.RegistrarAccionAsync(
                         "TRASPASO_ADMIN_DIRECTO",
                         $"Admin cambió club atleta {id}: {clubAnterior} → {atletaCreateDto.IdClub?.ToString() ?? "Agente Libre"}",

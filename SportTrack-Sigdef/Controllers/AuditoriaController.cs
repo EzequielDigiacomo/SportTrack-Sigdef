@@ -33,7 +33,8 @@ namespace SportTrack_Sigdef.Controllers
 
         /// <summary>
         /// Actividad reciente del sistema.
-        /// SuperAdmin: global. Admin/Federacion: solo usuarios de su federación.
+        /// SuperAdmin: global, o filtrada por federación si envía ?idFederacion=.
+        /// Admin/Federacion: solo usuarios de su federación.
         /// Con pageNumber/pageSize devuelve página + totalCount (para recorrer todo).
         /// Sin pageNumber mantiene el modo legacy con limit.
         /// </summary>
@@ -227,12 +228,12 @@ namespace SportTrack_Sigdef.Controllers
             query = query.Where(a =>
                 !(a.Accion == "ERROR_FATAL" && a.Detalle != null && a.Detalle.Contains(forbidNoise)));
 
-            if (isSuperAdmin)
+            var fedId = _tenantProvider.GetFederacionId();
+            if (isSuperAdmin && (!fedId.HasValue || fedId.Value <= 0))
             {
                 return query;
             }
 
-            var fedId = _tenantProvider.GetFederacionId();
             if (!fedId.HasValue || fedId.Value <= 0)
             {
                 return query.Where(_ => false);

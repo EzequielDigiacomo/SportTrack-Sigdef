@@ -34,6 +34,13 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Federacion
         [MaxLength(100)]
         public string EmailCobro { get; set; } = string.Empty;
 
+        // Configuración personalizable por federación (opcional en PUT para no pisar si no se envía)
+        [MaxLength(60)]
+        public string? NombreBeca1 { get; set; }
+
+        [MaxLength(60)]
+        public string? NombreBeca2 { get; set; }
+
         // SaaS fields
         public int? PlanSaaSId { get; set; }
         public DateTime? FechaAltaPlan { get; set; }

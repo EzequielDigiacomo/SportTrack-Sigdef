@@ -38,6 +38,8 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
                         NumeroCuenta = f.NumeroCuenta,
                         TitularCuenta = f.TitularCuenta,
                         EmailCobro = f.EmailCobro,
+                        NombreBeca1 = string.IsNullOrWhiteSpace(f.NombreBeca1) ? "ENARD" : f.NombreBeca1,
+                        NombreBeca2 = string.IsNullOrWhiteSpace(f.NombreBeca2) ? "SDN" : f.NombreBeca2,
                         PlanSaaSId = f.PlanSaaSId,
                         FechaAltaPlan = f.FechaAltaPlan,
                         FechaVencimientoPlan = f.FechaVencimientoPlan,
@@ -75,6 +77,8 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
                         NumeroCuenta = f.NumeroCuenta,
                         TitularCuenta = f.TitularCuenta,
                         EmailCobro = f.EmailCobro,
+                        NombreBeca1 = string.IsNullOrWhiteSpace(f.NombreBeca1) ? "ENARD" : f.NombreBeca1,
+                        NombreBeca2 = string.IsNullOrWhiteSpace(f.NombreBeca2) ? "SDN" : f.NombreBeca2,
                         PlanSaaSId = f.PlanSaaSId,
                         FechaAltaPlan = f.FechaAltaPlan,
                         FechaVencimientoPlan = f.FechaVencimientoPlan,
@@ -118,6 +122,12 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
                     NumeroCuenta = federacionCreateDto.NumeroCuenta ?? string.Empty,
                     TitularCuenta = federacionCreateDto.TitularCuenta ?? string.Empty,
                     EmailCobro = federacionCreateDto.EmailCobro ?? string.Empty,
+                    NombreBeca1 = string.IsNullOrWhiteSpace(federacionCreateDto.NombreBeca1)
+                        ? "ENARD"
+                        : federacionCreateDto.NombreBeca1.Trim(),
+                    NombreBeca2 = string.IsNullOrWhiteSpace(federacionCreateDto.NombreBeca2)
+                        ? "SDN"
+                        : federacionCreateDto.NombreBeca2.Trim(),
                     PlanSaaSId = federacionCreateDto.PlanSaaSId ?? 1,
                     FechaAltaPlan = federacionCreateDto.FechaAltaPlan ?? DateTime.UtcNow.Date,
                     FechaVencimientoPlan = federacionCreateDto.FechaVencimientoPlan ?? DateTime.UtcNow.Date.AddMonths(1),
@@ -141,6 +151,8 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
                     NumeroCuenta = federacion.NumeroCuenta,
                     TitularCuenta = federacion.TitularCuenta,
                     EmailCobro = federacion.EmailCobro,
+                    NombreBeca1 = federacion.NombreBeca1,
+                    NombreBeca2 = federacion.NombreBeca2,
                     PlanSaaSId = federacion.PlanSaaSId,
                     FechaAltaPlan = federacion.FechaAltaPlan,
                     FechaVencimientoPlan = federacion.FechaVencimientoPlan,
@@ -190,6 +202,20 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
                 federacion.NumeroCuenta = federacionCreateDto.NumeroCuenta ?? string.Empty;
                 federacion.TitularCuenta = federacionCreateDto.TitularCuenta ?? string.Empty;
                 federacion.EmailCobro = federacionCreateDto.EmailCobro ?? string.Empty;
+
+                if (federacionCreateDto.NombreBeca1 != null)
+                {
+                    federacion.NombreBeca1 = string.IsNullOrWhiteSpace(federacionCreateDto.NombreBeca1)
+                        ? "ENARD"
+                        : federacionCreateDto.NombreBeca1.Trim();
+                }
+
+                if (federacionCreateDto.NombreBeca2 != null)
+                {
+                    federacion.NombreBeca2 = string.IsNullOrWhiteSpace(federacionCreateDto.NombreBeca2)
+                        ? "SDN"
+                        : federacionCreateDto.NombreBeca2.Trim();
+                }
                 
                 // SaaS properties
                 if (federacionCreateDto.PlanSaaSId.HasValue) federacion.PlanSaaSId = federacionCreateDto.PlanSaaSId.Value;

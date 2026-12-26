@@ -89,6 +89,8 @@ namespace SportTrack_Sigdef.AccesoDatos
             modelBuilder.Entity<Federacion>(entity => { 
                 entity.ToTable("Federaciones", "federacion"); 
                 entity.HasKey(e => e.IdFederacion);
+                entity.Property(e => e.NombreBeca1).HasMaxLength(60).HasDefaultValue("ENARD");
+                entity.Property(e => e.NombreBeca2).HasMaxLength(60).HasDefaultValue("SDN");
                 
                 entity.HasOne(e => e.PlanSaaS)
                     .WithMany(p => p.Federaciones)
