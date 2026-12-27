@@ -227,7 +227,7 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
                     ParticipanteId = participanteId,
                     IdClub = input.IdClub ?? participante.IdClub,
                     IdFederacion = finalFedId,
-                    EstadoPago = input.EstadoPago,
+                    EstadoPago = EsRolClub() ? EstadoPago.Pendiente : input.EstadoPago,
                     PerteneceSeleccion = input.PerteneceSeleccion,
                     Categoria = input.Categoria,
                     BecadoEnard = input.BecadoEnard,
@@ -248,7 +248,10 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
                 else if (participante.IdClub.HasValue) atleta.IdClub = participante.IdClub;
 
                 atleta.IdFederacion = finalFedId;
-                atleta.EstadoPago = input.EstadoPago;
+                if (!EsRolClub())
+                {
+                    atleta.EstadoPago = input.EstadoPago;
+                }
                 atleta.PerteneceSeleccion = input.PerteneceSeleccion;
                 if (input.Categoria.HasValue) atleta.Categoria = input.Categoria;
                 atleta.BecadoEnard = input.BecadoEnard;

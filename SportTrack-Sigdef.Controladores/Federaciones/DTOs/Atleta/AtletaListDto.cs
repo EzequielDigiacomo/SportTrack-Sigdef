@@ -12,6 +12,7 @@ namespace SportTrack_Sigdef.Entidades.DTOs.AtletaFederacion
         public string? Documento { get; set; }
         public DateTime FechaNacimiento { get; set; }
         public int? Edad { get; set; }
+        public int? IdClub { get; set; }
         public string? NombreClub { get; set; }
         public CategoriaEdad? Categoria { get; set; }
         /// <summary>FK al catálogo compartido (misma fuente que SportTrack /participantes).</summary>

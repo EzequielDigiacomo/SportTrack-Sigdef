@@ -311,6 +311,7 @@ namespace SportTrack_Sigdef.Controladores.Services
                         NombrePersona = (a.Participante.Nombre + " " + a.Participante.Apellido).Trim(),
                         Documento = a.Participante.Dni,
                         FechaNacimiento = a.Participante.FechaNacimiento,
+                        IdClub = a.IdClub,
                         NombreClub = a.Club != null ? a.Club.Nombre : "Agente Libre",
                         Categoria = a.Categoria,
                         CategoriaId = a.Participante.CategoriaId,
@@ -706,7 +707,10 @@ namespace SportTrack_Sigdef.Controladores.Services
 
                 // Actualizar campos (FechaCreacion **no** se modifica)
                 AtletaFederacion.IdClub = atletaCreateDto.IdClub;
-                AtletaFederacion.EstadoPago = atletaCreateDto.EstadoPago;
+                if (!esRolClub)
+                {
+                    AtletaFederacion.EstadoPago = atletaCreateDto.EstadoPago;
+                }
                 AtletaFederacion.PerteneceSeleccion = atletaCreateDto.PerteneceSeleccion;
                 AtletaFederacion.Categoria = atletaCreateDto.Categoria;
                 AtletaFederacion.BecadoEnard = atletaCreateDto.BecadoEnard;
