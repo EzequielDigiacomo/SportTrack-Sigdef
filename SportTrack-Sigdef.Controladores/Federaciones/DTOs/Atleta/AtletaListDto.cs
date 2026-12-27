@@ -8,6 +8,8 @@ namespace SportTrack_Sigdef.Entidades.DTOs.AtletaFederacion
     {
         public int ParticipanteId { get; set; }
         public int IdPersona => ParticipanteId;
+        public string Nombre { get; set; } = "";
+        public string Apellido { get; set; } = "";
         public string NombrePersona { get; set; } = "";
         public string? Documento { get; set; }
         public DateTime FechaNacimiento { get; set; }

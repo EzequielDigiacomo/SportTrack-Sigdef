@@ -17,6 +17,8 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Usuario
         public DateTime UltimoAcceso { get; set; }
 
         // Información adicional para mostrar
+        public string? Nombre { get; set; }
+        public string? Apellido { get; set; }
         public string? NombrePersona { get; set; }
         public string? Email { get; set; }
         public string? RolFederacion { get; set; }

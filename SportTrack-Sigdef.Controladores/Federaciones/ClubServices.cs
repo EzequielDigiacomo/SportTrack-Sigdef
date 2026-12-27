@@ -112,7 +112,9 @@ namespace SportTrack_Sigdef.Controladores.Services
                             BecadoSdn = e.BecadoSdn == null,
                             MontoBeca = e.MontoBeca ?? 0,
                             PresentoAptoMedico = e.PresentoAptoMedico== null,
-                            NombrePersona = e.Participante.Nombre + " " + e.Participante.Apellido
+                            Nombre = e.Participante.Nombre,
+                        Apellido = e.Participante.Apellido,
+                        NombrePersona = e.Participante.Nombre + " " + e.Participante.Apellido
                         }).ToList(),
                         Representantes = c.Representantes.Select(r => new DelegadoClubDto
                         {
@@ -170,6 +172,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                         MontoBeca = a.MontoBeca,
                         PresentoAptoMedico = a.PresentoAptoMedico,
                         FechaAptoMedico = a.FechaAptoMedico,
+                        Nombre = a.Participante.Nombre,
+                        Apellido = a.Participante.Apellido,
                         NombrePersona = a.Participante.Nombre + " " + a.Participante.Apellido,
                     })
                     .ToListAsync();
@@ -199,6 +203,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                         BecadoSdn = e.BecadoSdn == null,
                         MontoBeca = e.MontoBeca ?? 0,
                         PresentoAptoMedico = e.PresentoAptoMedico == null,
+                        Nombre = e.Participante.Nombre,
+                        Apellido = e.Participante.Apellido,
                         NombrePersona = e.Participante.Nombre + " " + e.Participante.Apellido
                     })
                     .ToListAsync();
@@ -225,6 +231,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                         IdRol = r.IdRol,
                         IdFederacion = r.IdFederacion,
                         IdClub = r.Club.IdClub,
+                        Nombre = r.Participante.Nombre,
+                        Apellido = r.Participante.Apellido,
                         NombrePersona = r.Participante.Nombre + " " + r.Participante.Apellido,
                         Documento = r.Participante.Dni,
                         Email = r.Participante.Email,

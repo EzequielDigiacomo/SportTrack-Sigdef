@@ -36,6 +36,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                     {
                         ParticipanteId = t.ParticipanteId,
                         TipoTutor = t.TipoTutor,
+                        Nombre = t.Participante.Nombre,
+                        Apellido = t.Participante.Apellido,
                         NombrePersona = t.Participante.Nombre + " " + t.Participante.Apellido,
                         Documento = t.Participante.Dni,
                         Telefono = t.Participante.Telefono,
@@ -87,7 +89,7 @@ namespace SportTrack_Sigdef.Controladores.Services
                             IdTutor = at.IdTutor,
                             Parentesco = at.Parentesco,
                             NombreAtleta = at.AtletaFederacion.Participante.Nombre + " " + at.AtletaFederacion.Participante.Apellido,
-                            NombreClub = at.AtletaFederacion.Club.Nombre.ToString()
+                            NombreClub = at.AtletaFederacion.Club != null ? at.AtletaFederacion.Club.Nombre : "Agente Libre"
                         }).ToList()
                     })
                     .FirstOrDefaultAsync();
@@ -117,6 +119,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                     {
                         ParticipanteId = t.ParticipanteId,
                         TipoTutor = t.TipoTutor,
+                        Nombre = t.Participante.Nombre,
+                        Apellido = t.Participante.Apellido,
                         NombrePersona = t.Participante.Nombre + " " + t.Participante.Apellido,
                         Documento = t.Participante.Dni,
                         Telefono = t.Participante.Telefono,
@@ -146,6 +150,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                     {
                         ParticipanteId = t.ParticipanteId,
                         TipoTutor = t.TipoTutor,
+                        Nombre = t.Participante.Nombre,
+                        Apellido = t.Participante.Apellido,
                         NombrePersona = t.Participante.Nombre + " " + t.Participante.Apellido,
                         Documento = t.Participante.Dni,
                         Telefono = t.Participante.Telefono,
@@ -183,6 +189,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                     {
                         ParticipanteId = t.ParticipanteId,
                         TipoTutor = t.TipoTutor,
+                        Nombre = t.Participante.Nombre,
+                        Apellido = t.Participante.Apellido,
                         NombrePersona = t.Participante.Nombre + " " + t.Participante.Apellido,
                         Documento = t.Participante.Dni,
                         Telefono = t.Participante.Telefono,

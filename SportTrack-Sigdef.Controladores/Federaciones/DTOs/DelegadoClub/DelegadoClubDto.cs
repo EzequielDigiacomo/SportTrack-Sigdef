@@ -14,6 +14,8 @@ namespace SportTrack_Sigdef.Entidades.DTOs.DelegadoFederacionClub
         public int? IdClub { get; set; }
 
         // Información adicional para mostrar
+        public string? Nombre { get; set; }
+        public string? Apellido { get; set; }
         public string? NombrePersona { get; set; }
         public string? TipoRol { get; set; }
         public string? NombreFederacion { get; set; }

@@ -18,6 +18,7 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Participante
         public string? Email { get; set; } = string.Empty;
         public string? Telefono { get; set; } = string.Empty;
         public string Direccion { get; set; } = string.Empty;
+        public int SexoId { get; set; }
         public Sexo Sexo { get; set; } // NUEVO
         public string SexoDisplay { get; set; } = string.Empty; // Para mostrar en UI
 

@@ -39,7 +39,7 @@ namespace SportTrack_Sigdef.Controladores.Services
                         Parentesco = at.Parentesco,
                         NombreAtleta = at.AtletaFederacion.Participante.Nombre + " " + at.AtletaFederacion.Participante.Apellido,
                         NombreTutor = at.TutorFederacion.Participante.Nombre + " " + at.TutorFederacion.Participante.Apellido,
-                        NombreClub = at.AtletaFederacion.Club.Nombre
+                        NombreClub = at.AtletaFederacion.Club != null ? at.AtletaFederacion.Club.Nombre : "Agente Libre"
                     })
                     .ToListAsync();
 
@@ -98,7 +98,7 @@ namespace SportTrack_Sigdef.Controladores.Services
                         Parentesco = at.Parentesco,
                         NombreAtleta = at.AtletaFederacion.Participante.Nombre + " " + at.AtletaFederacion.Participante.Apellido,
                         NombreTutor = at.TutorFederacion.Participante.Nombre + " " + at.TutorFederacion.Participante.Apellido,
-                        NombreClub = at.AtletaFederacion.Club.Nombre
+                        NombreClub = at.AtletaFederacion.Club != null ? at.AtletaFederacion.Club.Nombre : "Agente Libre"
                     })
                     .ToListAsync();
 

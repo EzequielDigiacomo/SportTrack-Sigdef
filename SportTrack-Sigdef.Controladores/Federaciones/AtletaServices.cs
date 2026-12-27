@@ -301,13 +301,43 @@ namespace SportTrack_Sigdef.Controladores.Services
 
                 var totalRecords = await query.CountAsync();
 
-                var pagedData = await query
-                    .OrderByDescending(a => a.ParticipanteId)
+                var sortBy = (parameters.SortBy ?? "").Trim().ToLowerInvariant();
+                var sortDesc = string.Equals(parameters.SortDir, "desc", StringComparison.OrdinalIgnoreCase);
+
+                IOrderedQueryable<Entidades.Entidades.AtletaFederacion> orderedQuery = sortBy switch
+                {
+                    "apellido" => sortDesc
+                        ? query.OrderByDescending(a => a.Participante.Apellido).ThenByDescending(a => a.Participante.Nombre)
+                        : query.OrderBy(a => a.Participante.Apellido).ThenBy(a => a.Participante.Nombre),
+                    "nombre" => sortDesc
+                        ? query.OrderByDescending(a => a.Participante.Nombre).ThenByDescending(a => a.Participante.Apellido)
+                        : query.OrderBy(a => a.Participante.Nombre).ThenBy(a => a.Participante.Apellido),
+                    "documento" => sortDesc
+                        ? query.OrderByDescending(a => a.Participante.Dni)
+                        : query.OrderBy(a => a.Participante.Dni),
+                    "edad" => sortDesc
+                        ? query.OrderBy(a => a.Participante.FechaNacimiento)
+                        : query.OrderByDescending(a => a.Participante.FechaNacimiento),
+                    "nombreclub" => sortDesc
+                        ? query.OrderByDescending(a => a.Club != null ? a.Club.Nombre : "Agente Libre")
+                        : query.OrderBy(a => a.Club != null ? a.Club.Nombre : "Agente Libre"),
+                    "categoria" => sortDesc
+                        ? query.OrderByDescending(a => a.Categoria)
+                        : query.OrderBy(a => a.Categoria),
+                    "fechacreacion" => sortDesc
+                        ? query.OrderByDescending(a => a.FechaCreacion)
+                        : query.OrderBy(a => a.FechaCreacion),
+                    _ => query.OrderByDescending(a => a.ParticipanteId)
+                };
+
+                var pagedData = await orderedQuery
                     .Skip((parameters.PageNumber - 1) * parameters.PageSize)
                     .Take(parameters.PageSize)
                     .Select(a => new AtletaListDto
                     {
                         ParticipanteId = a.ParticipanteId,
+                        Nombre = a.Participante.Nombre ?? "",
+                        Apellido = a.Participante.Apellido ?? "",
                         NombrePersona = (a.Participante.Nombre + " " + a.Participante.Apellido).Trim(),
                         Documento = a.Participante.Dni,
                         FechaNacimiento = a.Participante.FechaNacimiento,
@@ -364,6 +394,7 @@ namespace SportTrack_Sigdef.Controladores.Services
             {
                 var AtletaFederacion = await _context.AtletasFederados
                     .Include(a => a.Participante)
+                        .ThenInclude(p => p.Sexo)
                     .Include(a => a.Club)
                     .Include(a => a.Inscripciones)
                         .ThenInclude(i => i.EventoPrueba)
@@ -403,7 +434,9 @@ namespace SportTrack_Sigdef.Controladores.Services
                             FechaNacimiento = a.Participante.FechaNacimiento,
                             Email = a.Participante.Email,
                             Telefono = a.Participante.Telefono,
-                            Direccion = a.Participante.Direccion
+                            Direccion = a.Participante.Direccion ?? string.Empty,
+                            SexoId = a.Participante.SexoId,
+                            SexoDisplay = a.Participante.Sexo != null ? a.Participante.Sexo.Nombre : string.Empty
                         },
                         Club = a.Club != null ? new ClubDto
                         {
@@ -1419,6 +1452,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                     result.Add(new PadronAtletaDto
                     {
                         ParticipanteId = a.ParticipanteId,
+                        Nombre = a.Participante.Nombre ?? "",
+                        Apellido = a.Participante.Apellido ?? "",
                         NombrePersona = $"{a.Participante.Nombre} {a.Participante.Apellido}".Trim(),
                         Documento = a.Participante.Dni,
                         FechaNacimiento = a.Participante.FechaNacimiento,

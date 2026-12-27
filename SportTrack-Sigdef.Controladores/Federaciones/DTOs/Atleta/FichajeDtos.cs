@@ -48,6 +48,8 @@ namespace SportTrack_Sigdef.Entidades.DTOs.AtletaFederacion
     public class PadronAtletaDto
     {
         public int ParticipanteId { get; set; }
+        public string Nombre { get; set; } = "";
+        public string Apellido { get; set; } = "";
         public string NombrePersona { get; set; } = "";
         public string? Documento { get; set; }
         public DateTime FechaNacimiento { get; set; }

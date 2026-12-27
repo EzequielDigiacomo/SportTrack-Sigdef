@@ -26,6 +26,8 @@ namespace SportTrack_Sigdef.Entidades.DTOs.AtletaFederacion
         public EstadoFichaje EstadoFichaje { get; set; }
 
         public DateTime FechaCreacion { get; set; }
+        public string? Nombre { get; set; }
+        public string? Apellido { get; set; }
         public string? NombrePersona { get; set; }
         public string? NombreClub { get; set; }
     }

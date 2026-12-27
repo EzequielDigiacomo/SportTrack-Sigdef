@@ -56,6 +56,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                         EstaActivo = u.EstaActivo,
                         FechaCreacion = u.FechaCreacion,
                         UltimoAcceso = u.UltimoAcceso ?? u.FechaCreacion,
+                        Nombre = u.Participante.Nombre,
+                        Apellido = u.Participante.Apellido,
                         NombrePersona = u.Participante.Nombre + " " + u.Participante.Apellido,
                         Email = u.Participante.Email,
                         RolFederacion = u.RolFederacion,
@@ -127,6 +129,8 @@ namespace SportTrack_Sigdef.Controladores.Services
                         EstaActivo = u.EstaActivo,
                         FechaCreacion = u.FechaCreacion,
                         UltimoAcceso = u.UltimoAcceso ?? u.FechaCreacion,
+                        Nombre = u.Participante.Nombre,
+                        Apellido = u.Participante.Apellido,
                         NombrePersona = u.Participante.Nombre + " " + u.Participante.Apellido,
                         Email = u.Participante.Email,
                         RolFederacion = "Usuario"

@@ -20,6 +20,8 @@ namespace SportTrack_Sigdef.Entidades.DTOs.EntrenadorFederacion
         public bool PresentoAptoMedico { get; set; }
 
         // Información adicional para mostrar
+        public string? Nombre { get; set; }
+        public string? Apellido { get; set; }
         public string? NombrePersona { get; set; }
         public string? NombreClub { get; set; }
         public string? SiglasClub { get; set; }

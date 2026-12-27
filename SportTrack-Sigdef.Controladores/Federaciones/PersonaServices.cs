@@ -44,9 +44,10 @@ namespace SportTrack_Sigdef.Controladores.Services
                         FechaNacimiento = p.FechaNacimiento,
                         Email = p.Email,
                         Telefono = p.Telefono,
-                        Direccion = p.Direccion,
+                        Direccion = p.Direccion ?? string.Empty,
+                        SexoId = p.SexoId,
                         Sexo = p.Sexo,
-                        SexoDisplay = p.Sexo.ToString(),
+                        SexoDisplay = p.Sexo != null ? p.Sexo.Nombre : string.Empty,
                         Edad = CalcularEdad(p.FechaNacimiento),
                         NombreCompleto = p.Nombre + " " + p.Apellido,
                         TipoPersona = GetTipoPersona(p)
@@ -74,6 +75,7 @@ namespace SportTrack_Sigdef.Controladores.Services
             try
             {
                 var participante = await _context.Participantes
+                    .Include(p => p.Sexo)
                     .Include(p => p.Usuario)
                     .Include(p => p.DelegadoFederacionClub)
                     .Include(p => p.EntrenadorFederacion)
@@ -90,9 +92,10 @@ namespace SportTrack_Sigdef.Controladores.Services
                         FechaNacimiento = p.FechaNacimiento,
                         Email = p.Email,
                         Telefono = p.Telefono,
-                        Direccion = p.Direccion,
+                        Direccion = p.Direccion ?? string.Empty,
+                        SexoId = p.SexoId,
                         Sexo = p.Sexo,
-                        SexoDisplay = p.Sexo.ToString(),
+                        SexoDisplay = p.Sexo != null ? p.Sexo.Nombre : string.Empty,
                         Usuario = p.Usuario != null ? new UsuarioDto
                         {
                             ParticipanteId = p.Usuario.ParticipanteId,
