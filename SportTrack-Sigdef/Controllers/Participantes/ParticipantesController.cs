@@ -47,6 +47,15 @@ namespace SportTrack_Sigdef.Controllers.Participantes
         [HttpGet("club/{clubId}")]
         public async Task<ActionResult<IEnumerable<ParticipanteDto>>> GetByClub(int clubId)
         {
+            var role = User.FindFirst(ClaimTypes.Role)?.Value;
+            var userClubId = ParseClaimId(User.FindFirst("ClubId")?.Value);
+            if (string.Equals(role, "Club", StringComparison.OrdinalIgnoreCase)
+                && userClubId.HasValue
+                && userClubId.Value != clubId)
+            {
+                return Forbid();
+            }
+
             var result = await _participanteService.GetParticipantesByClubAsync(clubId);
             return Ok(result);
         }
