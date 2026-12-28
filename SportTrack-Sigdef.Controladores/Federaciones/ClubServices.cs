@@ -52,6 +52,9 @@ namespace SportTrack_Sigdef.Controladores.Services
                     Siglas = c.Siglas,
                     IdFederacion = c.IdFederacion,
                     EstadoMatricula = c.EstadoMatricula,
+                        PagoAfiliacionAlDia = c.PagoAfiliacionAlDia,
+                        FechaInicioAfiliacion = c.FechaInicioAfiliacion,
+                        FechaVencimientoAfiliacion = c.FechaVencimientoAfiliacion,
                     CantidadAtletas = c.AtletasFederados.Count,
                     CantidadEntrenadores = c.Entrenadores.Count,
                     TieneDelegado = c.Representantes.Any(),
@@ -88,6 +91,9 @@ namespace SportTrack_Sigdef.Controladores.Services
                         Siglas = c.Siglas,
                         IdFederacion = c.IdFederacion,
                         EstadoMatricula = c.EstadoMatricula,
+                        PagoAfiliacionAlDia = c.PagoAfiliacionAlDia,
+                        FechaInicioAfiliacion = c.FechaInicioAfiliacion,
+                        FechaVencimientoAfiliacion = c.FechaVencimientoAfiliacion,
                         AtletasFederados = c.AtletasFederados.Select(a => new AtletaDto
                         {
                             ParticipanteId = a.ParticipanteId,
@@ -444,6 +450,9 @@ namespace SportTrack_Sigdef.Controladores.Services
                         Siglas = c.Siglas,
                         IdFederacion = c.IdFederacion,
                         EstadoMatricula = c.EstadoMatricula,
+                        PagoAfiliacionAlDia = c.PagoAfiliacionAlDia,
+                        FechaInicioAfiliacion = c.FechaInicioAfiliacion,
+                        FechaVencimientoAfiliacion = c.FechaVencimientoAfiliacion,
                         CantidadAtletas = c.AtletasFederados.Count,
                         CantidadEntrenadores = c.Entrenadores.Count,
                         TieneDelegado = c.Representantes.Any()

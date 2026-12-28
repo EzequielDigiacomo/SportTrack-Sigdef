@@ -33,6 +33,9 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         public bool SolicitudPagoPendiente { get; set; } = false;
         
         public EstadoPago EstadoMatricula { get; set; } = EstadoPago.Pendiente;
+
+        public DateTime? FechaInicioAfiliacion { get; set; }
+        public DateTime? FechaVencimientoAfiliacion { get; set; }
  
         // Navigation properties
         public ICollection<Participante> Participantes { get; set; } = new List<Participante>();

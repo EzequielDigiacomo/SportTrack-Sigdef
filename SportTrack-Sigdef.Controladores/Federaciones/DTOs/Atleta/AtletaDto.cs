@@ -15,6 +15,8 @@ namespace SportTrack_Sigdef.Entidades.DTOs.AtletaFederacion
         public string Documento { get; set; }
         public DateTime FechaNacimiento { get; set; }
         public EstadoPago EstadoPago { get; set; }
+        public DateTime? FechaInicioAfiliacion { get; set; }
+        public DateTime? FechaVencimientoAfiliacion { get; set; }
         public bool PerteneceSeleccion { get; set; }
         public CategoriaEdad? Categoria { get; set; }
         public bool BecadoEnard { get; set; }

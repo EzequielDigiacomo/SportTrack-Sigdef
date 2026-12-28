@@ -252,6 +252,7 @@ builder.Services.AddScoped<IMensajeService, MensajeService>();
 builder.Services.AddScoped<INotificationBroadcastService, NotificationBroadcastService>();
 // Pagos
 builder.Services.AddScoped<IPagoService, PagoService>();
+builder.Services.AddHostedService<VigenciaAfiliacionesBackgroundService>();
 
 // Inyección de Dependencias (SIGDEF / Federaciones / Multi-tenant)
 builder.Services.AddScoped<ITenantProvider, TenantProvider>();
@@ -436,6 +437,7 @@ app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<VigenciaAfiliacionesMiddleware>();
 
 app.MapControllers();
 

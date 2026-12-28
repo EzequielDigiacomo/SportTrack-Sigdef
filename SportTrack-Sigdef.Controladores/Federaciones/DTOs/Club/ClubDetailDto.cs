@@ -20,6 +20,9 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Club
         public string Email { get; set; } = string.Empty;
         public int? IdFederacion { get; set; }
         public Enums.EstadoPago EstadoMatricula { get; set; }
+        public bool PagoAfiliacionAlDia { get; set; } = true;
+        public DateTime? FechaInicioAfiliacion { get; set; }
+        public DateTime? FechaVencimientoAfiliacion { get; set; }
 
         // Información relacionada
         public List<AtletaDto>? AtletasFederados { get; set; }

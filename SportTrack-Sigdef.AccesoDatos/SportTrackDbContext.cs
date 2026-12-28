@@ -7,7 +7,7 @@ using System.Reflection.Emit;
 
 namespace SportTrack_Sigdef.AccesoDatos
 {
-    public class SportTrackDbContext : DbContext
+    public partial class SportTrackDbContext : DbContext
     {
         // Hash de la contraseña inicial pública del admin; debe cambiarse en cada despliegue.
         public const string SeedAdminPasswordHash = "$2a$12$6ET.51wRwWnd/mscg3c8l.DcgbMBbQmVSqJ/pHpUcpNAPe4mzxoOS";
@@ -94,6 +94,14 @@ namespace SportTrack_Sigdef.AccesoDatos
                 entity.Property(e => e.NombreBeca2).HasMaxLength(60).HasDefaultValue("SDN");
                 entity.Property(e => e.TarifaAtleta).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
                 entity.Property(e => e.TarifaClub).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
+                entity.Property(e => e.VigenciaClubCantidad).HasDefaultValue(12);
+                entity.Property(e => e.VigenciaClubUnidad).HasMaxLength(10).HasDefaultValue("meses");
+                entity.Property(e => e.VigenciaClubDia).HasDefaultValue(31);
+                entity.Property(e => e.VigenciaClubMes).HasDefaultValue(12);
+                entity.Property(e => e.VigenciaAtletaCantidad).HasDefaultValue(12);
+                entity.Property(e => e.VigenciaAtletaUnidad).HasMaxLength(10).HasDefaultValue("meses");
+                entity.Property(e => e.VigenciaAtletaDia).HasDefaultValue(31);
+                entity.Property(e => e.VigenciaAtletaMes).HasDefaultValue(12);
                 
                 entity.HasOne(e => e.PlanSaaS)
                     .WithMany(p => p.Federaciones)
@@ -1144,7 +1152,13 @@ namespace SportTrack_Sigdef.AccesoDatos
                 ((Resultado)entityEntry.Entity).FechaActualizacion = DateTime.UtcNow;
             }
 
-            return base.SaveChangesAsync(cancellationToken);
+            return GuardarConVigenciasAsync(cancellationToken);
+        }
+
+        private async Task<int> GuardarConVigenciasAsync(CancellationToken cancellationToken)
+        {
+            await AplicarVigenciasAsync(cancellationToken);
+            return await base.SaveChangesAsync(cancellationToken);
         }
     }
 }

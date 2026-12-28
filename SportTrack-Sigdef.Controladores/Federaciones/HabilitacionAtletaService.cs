@@ -47,6 +47,9 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
 
             if (atleta.EstadoPago != EstadoPago.Pagado)
                 resultado.MotivosBloqueo.Add($"Pago: {atleta.EstadoPago}");
+            else if (atleta.FechaVencimientoAfiliacion.HasValue &&
+                     atleta.FechaVencimientoAfiliacion.Value.Date < SportTrack_Sigdef.Entidades.VigenciaHelper.FechaLocal(ahora))
+                resultado.MotivosBloqueo.Add($"Pago: {EstadoPago.Vencido}");
 
             if (resultado.EstadoApto != "Vigente")
                 resultado.MotivosBloqueo.Add($"Apto: {resultado.EstadoApto}");
@@ -83,19 +86,15 @@ namespace SportTrack_Sigdef.Controladores.Federaciones
 
         public string EvaluarEstadoApto(AtletaFederacion atleta, IEnumerable<DocumentacionFederacionPersona> docs, DateTime? ahoraUtc = null)
         {
-            var ahora = (ahoraUtc ?? DateTime.UtcNow).Date;
+            var ahora = SportTrack_Sigdef.Entidades.VigenciaHelper.FechaLocal(ahoraUtc ?? DateTime.UtcNow);
             var lista = docs?.ToList() ?? new List<DocumentacionFederacionPersona>();
 
             DateTime? vencimiento = atleta.FechaVencimientoApto;
-            var aptoDoc = lista
-                .Where(d => d.TipoDocumento == TipoApto)
-                .OrderByDescending(d => d.FechaVencimiento ?? d.FechaCarga)
-                .FirstOrDefault();
+            var aptoDoc = SportTrack_Sigdef.Entidades.VigenciaHelper.UltimoApto(lista);
 
-            if (aptoDoc?.FechaVencimiento != null)
+            if (aptoDoc != null)
             {
-                if (!vencimiento.HasValue || aptoDoc.FechaVencimiento > vencimiento)
-                    vencimiento = aptoDoc.FechaVencimiento;
+                vencimiento = SportTrack_Sigdef.Entidades.VigenciaHelper.FinApto(aptoDoc.FechaCarga);
             }
 
             if (!atleta.PresentoAptoMedico && aptoDoc == null)

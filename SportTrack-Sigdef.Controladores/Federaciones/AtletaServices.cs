@@ -1464,7 +1464,9 @@ namespace SportTrack_Sigdef.Controladores.Services
                         EstadoPago = a.EstadoPago,
                         EstadoFichaje = a.EstadoFichaje,
                         PresentoAptoMedico = a.PresentoAptoMedico,
-                        FechaVencimientoApto = a.FechaVencimientoApto,
+                        FechaVencimientoApto = SportTrack_Sigdef.Entidades.VigenciaHelper.UltimoApto(docsAtleta) is { } aptoPadron
+                            ? SportTrack_Sigdef.Entidades.VigenciaHelper.FinApto(aptoPadron.FechaCarga)
+                            : a.FechaVencimientoApto,
                         EstadoApto = hab.EstadoApto,
                         EstaHabilitado = hab.EstaHabilitado,
                         EstadoHabilitacion = hab.EstadoHabilitacion,
@@ -1636,9 +1638,18 @@ namespace SportTrack_Sigdef.Controladores.Services
                 .ToListAsync();
             var byPersona = docs.GroupBy(d => d.PersonaId!.Value).ToDictionary(g => g.Key, g => g.ToList());
             var roles = await LoadSecondaryRolesAsync(ids);
+            var vigencias = await _context.AtletasFederados.AsNoTracking()
+                .Where(a => ids.Contains(a.ParticipanteId))
+                .Select(a => new { a.ParticipanteId, a.FechaInicioAfiliacion, a.FechaVencimientoAfiliacion })
+                .ToDictionaryAsync(a => a.ParticipanteId);
 
             foreach (var dto in list)
             {
+                if (vigencias.TryGetValue(dto.ParticipanteId, out var vigencia))
+                {
+                    dto.FechaInicioAfiliacion = vigencia.FechaInicioAfiliacion;
+                    dto.FechaVencimientoAfiliacion = vigencia.FechaVencimientoAfiliacion;
+                }
                 byPersona.TryGetValue(dto.ParticipanteId, out var docsAtleta);
                 docsAtleta ??= new List<DocumentacionFederacionPersona>();
                 var proxy = new AtletaFederacion
@@ -1649,6 +1660,7 @@ namespace SportTrack_Sigdef.Controladores.Services
                     PresentoAptoMedico = dto.PresentoAptoMedico,
                     FechaAptoMedico = dto.FechaAptoMedico,
                     FechaVencimientoApto = dto.FechaVencimientoApto,
+                    FechaVencimientoAfiliacion = dto.FechaVencimientoAfiliacion,
                     Participante = dto.Participante == null ? null! : new Entidades.Entidades.Participante
                     {
                         ParticipanteId = dto.ParticipanteId,
@@ -1656,6 +1668,13 @@ namespace SportTrack_Sigdef.Controladores.Services
                     }
                 };
                 var hab = _habilitacionService.Evaluar(proxy, docsAtleta);
+                var ultimoApto = SportTrack_Sigdef.Entidades.VigenciaHelper.UltimoApto(docsAtleta);
+                if (ultimoApto != null)
+                {
+                    dto.PresentoAptoMedico = true;
+                    dto.FechaAptoMedico = ultimoApto.FechaCarga;
+                    dto.FechaVencimientoApto = SportTrack_Sigdef.Entidades.VigenciaHelper.FinApto(ultimoApto.FechaCarga);
+                }
                 dto.EstaHabilitado = hab.EstaHabilitado;
                 dto.EstadoHabilitacion = hab.EstadoHabilitacion;
                 dto.EstadoApto = hab.EstadoApto;
@@ -1677,9 +1696,10 @@ namespace SportTrack_Sigdef.Controladores.Services
             var byPersona = docs.GroupBy(d => d.PersonaId!.Value).ToDictionary(g => g.Key, g => g.ToList());
             var fechas = await _context.AtletasFederados.AsNoTracking()
                 .Where(a => ids.Contains(a.ParticipanteId))
-                .Select(a => new { a.ParticipanteId, a.Participante.FechaNacimiento })
+                .Select(a => new { a.ParticipanteId, a.Participante.FechaNacimiento, a.FechaInicioAfiliacion, a.FechaVencimientoAfiliacion })
                 .ToListAsync();
             var fechaById = fechas.ToDictionary(x => x.ParticipanteId, x => x.FechaNacimiento);
+            var vigencias = fechas.ToDictionary(x => x.ParticipanteId);
             var roles = await LoadSecondaryRolesAsync(ids);
 
             foreach (var dto in list)
@@ -1687,6 +1707,11 @@ namespace SportTrack_Sigdef.Controladores.Services
                 byPersona.TryGetValue(dto.ParticipanteId, out var docsAtleta);
                 docsAtleta ??= new List<DocumentacionFederacionPersona>();
                 fechaById.TryGetValue(dto.ParticipanteId, out var fechaNac);
+                if (vigencias.TryGetValue(dto.ParticipanteId, out var vigencia))
+                {
+                    dto.FechaInicioAfiliacion = vigencia.FechaInicioAfiliacion;
+                    dto.FechaVencimientoAfiliacion = vigencia.FechaVencimientoAfiliacion;
+                }
                 var proxy = new AtletaFederacion
                 {
                     ParticipanteId = dto.ParticipanteId,
@@ -1694,9 +1719,13 @@ namespace SportTrack_Sigdef.Controladores.Services
                     EstadoPago = dto.EstadoPago,
                     PresentoAptoMedico = dto.PresentoAptoMedico,
                     FechaVencimientoApto = dto.FechaVencimientoApto,
+                    FechaVencimientoAfiliacion = dto.FechaVencimientoAfiliacion,
                     Participante = new Entidades.Entidades.Participante { ParticipanteId = dto.ParticipanteId, FechaNacimiento = fechaNac }
                 };
                 var hab = _habilitacionService.Evaluar(proxy, docsAtleta);
+                var ultimoApto = SportTrack_Sigdef.Entidades.VigenciaHelper.UltimoApto(docsAtleta);
+                if (ultimoApto != null)
+                    dto.FechaVencimientoApto = SportTrack_Sigdef.Entidades.VigenciaHelper.FinApto(ultimoApto.FechaCarga);
                 dto.EstaHabilitado = hab.EstaHabilitado;
                 dto.EstadoHabilitacion = hab.EstadoHabilitacion;
                 dto.EstadoApto = hab.EstadoApto;

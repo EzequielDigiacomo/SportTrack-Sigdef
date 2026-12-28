@@ -168,17 +168,21 @@ namespace SportTrack_Sigdef.Controladores.Documentacion
                 EstadoRevision = SportTrack_Sigdef.Entidades.Enums.EstadoRevisionDocumento.Pendiente
             };
 
+            // El apto médico tiene vigencia de un año desde el día de carga.
+            if (tipoDocumento == (int)SportTrack_Sigdef.Entidades.Enums.TipoDocumentoFederacion.AptoMedico)
+            {
+                entity.FechaVencimiento = SportTrack_Sigdef.Entidades.VigenciaHelper.FinApto(entity.FechaCarga);
+            }
+
             _context.DocumentacionPersonas.Add(entity);
 
-            // Si es apto médico con vencimiento, sincronizar ficha del atleta
-            if (tipoDocumento == (int)SportTrack_Sigdef.Entidades.Enums.TipoDocumentoFederacion.AptoMedico
-                && entity.FechaVencimiento.HasValue)
+            if (tipoDocumento == (int)SportTrack_Sigdef.Entidades.Enums.TipoDocumentoFederacion.AptoMedico)
             {
                 var atleta = await _context.AtletasFederados.FindAsync(personaId);
                 if (atleta != null)
                 {
                     atleta.PresentoAptoMedico = true;
-                    atleta.FechaAptoMedico ??= DateTime.UtcNow;
+                    atleta.FechaAptoMedico = entity.FechaCarga;
                     atleta.FechaVencimientoApto = entity.FechaVencimiento;
                 }
             }
@@ -236,7 +240,9 @@ namespace SportTrack_Sigdef.Controladores.Documentacion
                 urlArchivo = d.UrlArchivo,
                 publicId = d.PublicId,
                 fechaCarga = d.FechaCarga,
-                fechaVencimiento = d.FechaVencimiento,
+                fechaVencimiento = d.TipoDocumento == (int)SportTrack_Sigdef.Entidades.Enums.TipoDocumentoFederacion.AptoMedico
+                    ? SportTrack_Sigdef.Entidades.VigenciaHelper.FinApto(d.FechaCarga)
+                    : d.FechaVencimiento,
                 estadoRevision = d.EstadoRevision,
                 observacion = d.Observacion,
                 storage,

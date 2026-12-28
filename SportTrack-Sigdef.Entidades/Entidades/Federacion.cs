@@ -56,6 +56,21 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         public decimal TarifaAtleta { get; set; } = 0m;
         public decimal TarifaClub { get; set; } = 0m;
 
+        // Vigencia de afiliaciones. Modo: 0 = sin vencimiento, 1 = período desde el pago, 2 = fecha anual fija.
+        public int VigenciaClubModo { get; set; } = 0;
+        public int VigenciaClubCantidad { get; set; } = 12;
+        [MaxLength(10)]
+        public string VigenciaClubUnidad { get; set; } = "meses";
+        public int VigenciaClubDia { get; set; } = 31;
+        public int VigenciaClubMes { get; set; } = 12;
+
+        public int VigenciaAtletaModo { get; set; } = 0;
+        public int VigenciaAtletaCantidad { get; set; } = 12;
+        [MaxLength(10)]
+        public string VigenciaAtletaUnidad { get; set; } = "meses";
+        public int VigenciaAtletaDia { get; set; } = 31;
+        public int VigenciaAtletaMes { get; set; } = 12;
+
         public virtual ICollection<DelegadoFederacionClub> DelegadosClub { get; set; } = new List<DelegadoFederacionClub>();
         public virtual ICollection<Club> Clubes { get; set; } = new List<Club>();
         public virtual ICollection<Usuario> Usuarios { get; set; } = new List<Usuario>();

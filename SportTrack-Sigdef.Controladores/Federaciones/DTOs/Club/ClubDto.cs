@@ -15,6 +15,9 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Club
         public string Siglas { get; set; } = string.Empty;
         public int? IdFederacion { get; set; }
         public SportTrack_Sigdef.Entidades.Enums.EstadoPago EstadoMatricula { get; set; }
+        public bool PagoAfiliacionAlDia { get; set; } = true;
+        public DateTime? FechaInicioAfiliacion { get; set; }
+        public DateTime? FechaVencimientoAfiliacion { get; set; }
         public bool TieneDelegado { get; set; }
         // Estadísticas para mostrar en listas
         public int CantidadAtletas { get; set; }

@@ -51,7 +51,13 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.Property<DateTime?>("FechaEnvioFichaje")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("FechaInicioAfiliacion")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("FechaRevision")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaVencimientoAfiliacion")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("FechaVencimientoApto")
@@ -555,6 +561,12 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                         .HasColumnType("integer");
 
                     b.Property<DateTime?>("FechaAltaPlan")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaInicioAfiliacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaVencimientoAfiliacion")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("FechaVencimientoPlan")
@@ -1263,6 +1275,56 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<int>("VigenciaAtletaCantidad")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(12);
+
+                    b.Property<int>("VigenciaAtletaDia")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(31);
+
+                    b.Property<int>("VigenciaAtletaMes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(12);
+
+                    b.Property<int>("VigenciaAtletaModo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("VigenciaAtletaUnidad")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("meses");
+
+                    b.Property<int>("VigenciaClubCantidad")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(12);
+
+                    b.Property<int>("VigenciaClubDia")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(31);
+
+                    b.Property<int>("VigenciaClubMes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(12);
+
+                    b.Property<int>("VigenciaClubModo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("VigenciaClubUnidad")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("meses");
 
                     b.HasKey("IdFederacion");
 
