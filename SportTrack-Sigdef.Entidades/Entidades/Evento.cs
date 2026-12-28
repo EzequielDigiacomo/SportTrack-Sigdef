@@ -37,6 +37,9 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         public string? Ciudad { get; set; }
         public string? Provincia { get; set; }
         public decimal PrecioBase { get; set; }
+
+        /// <summary>Último día para abonar la inscripción. Si es null, se usa el último día del evento.</summary>
+        public DateTime? FechaLimitePago { get; set; }
         public int CupoMaximo { get; set; }
         public bool TieneCronometraje { get; set; }
         public bool RequiereCertificadoMedico { get; set; }

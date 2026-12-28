@@ -64,6 +64,8 @@ namespace SportTrack_Sigdef.Controladores.Pago
                 .Include(p => p.Participante)
                     .ThenInclude(pa => pa.AtletaFederacion)
                         .ThenInclude(af => af.Club)
+                .Include(p => p.CobroEvento)
+                    .ThenInclude(c => c!.Evento)
                 .Include(p => p.Inscripcion)
                     .ThenInclude(i => i.EventoPrueba)
                         .ThenInclude(ep => ep.Evento)
@@ -91,7 +93,8 @@ namespace SportTrack_Sigdef.Controladores.Pago
                     (p.ParticipanteId != null && _context.AtletasFederados.Any(af =>
                         af.ParticipanteId == p.ParticipanteId && af.IdFederacion == fedId.Value)) ||
                     (p.Participante != null && p.Participante.Club != null && p.Participante.Club.IdFederacion == fedId.Value) ||
-                    (p.Inscripcion != null && p.Inscripcion.EventoPrueba != null && p.Inscripcion.EventoPrueba.Evento != null && p.Inscripcion.EventoPrueba.Evento.IdFederacion == fedId.Value)
+                    (p.Inscripcion != null && p.Inscripcion.EventoPrueba != null && p.Inscripcion.EventoPrueba.Evento != null && p.Inscripcion.EventoPrueba.Evento.IdFederacion == fedId.Value) ||
+                    (p.CobroEvento != null && p.CobroEvento.Evento.IdFederacion == fedId.Value)
                 );
             }
             else if (role != "SuperAdmin" && role != "soporte_tecnico")
@@ -130,7 +133,7 @@ namespace SportTrack_Sigdef.Controladores.Pago
                     ? p.Participante.AtletaFederacion.Club?.Nombre
                     : p.Participante?.Club?.Nombre,
                 InscripcionId = p.InscripcionId,
-                EventoNombre = p.Inscripcion?.EventoPrueba?.Evento?.Nombre,
+                EventoNombre = p.CobroEvento?.Evento?.Nombre ?? p.Inscripcion?.EventoPrueba?.Evento?.Nombre,
                 PruebaNombre = p.Inscripcion?.EventoPrueba?.Prueba != null 
                     ? $"{p.Inscripcion.EventoPrueba.Prueba.Categoria?.Nombre} {p.Inscripcion.EventoPrueba.Prueba.Bote?.Tipo} {p.Inscripcion.EventoPrueba.Prueba.Distancia?.Descripcion}".Trim()
                     : null,
@@ -196,6 +199,25 @@ namespace SportTrack_Sigdef.Controladores.Pago
                         .ThenInclude(ep => ep.Evento)
                     .FirstOrDefaultAsync(i => i.IdInscripcion == dto.InscripcionId.Value);
                 if (inscripcion == null) throw new NotFoundException($"Inscripción con ID {dto.InscripcionId.Value} no encontrada");
+
+                var eventoCobroId = inscripcion.EventoPrueba.IdEvento;
+                var cobro = inscripcion.IdParticipante.HasValue
+                    ? await _context.CobrosEvento.FirstOrDefaultAsync(c =>
+                        c.EventoId == eventoCobroId && c.ParticipanteId == inscripcion.IdParticipante.Value)
+                    : null;
+                if (cobro != null)
+                {
+                    if (cobro.Pagado)
+                        throw new BadRequestException("Este atleta ya tiene abonada la inscripción a este evento.");
+                    if (!cobro.Activo)
+                        throw new BadRequestException("La inscripción del atleta a este evento fue cancelada.");
+                    if (dto.Monto != cobro.Monto)
+                        throw new BadRequestException($"El monto de inscripción al evento es {FormatMoneyAr(cobro.Monto)}.");
+                    cobro.Pagado = true;
+                    cobro.MontoPagado = dto.Monto;
+                    cobro.FechaPago = pago.FechaPago;
+                    pago.CobroEvento = cobro;
+                }
 
                 await ApplyPagoToEventoParticipanteAsync(inscripcion, pagado: true);
                 pago.InscripcionId = inscripcion.IdInscripcion;
@@ -306,6 +328,21 @@ namespace SportTrack_Sigdef.Controladores.Pago
                     .ThenInclude(ep => ep.Evento)
                 .FirstOrDefaultAsync(i => i.IdInscripcion == inscripcionId);
             if (inscripcion == null) throw new NotFoundException($"Inscripción con ID {inscripcionId} no encontrada");
+
+            if (inscripcion.IdParticipante.HasValue)
+            {
+                var eventoId = inscripcion.EventoPrueba.IdEvento;
+                var cobro = await _context.CobrosEvento.FirstOrDefaultAsync(c =>
+                    c.EventoId == eventoId && c.ParticipanteId == inscripcion.IdParticipante.Value);
+                if (cobro != null && cobro.Pagado != pagado)
+                {
+                    if (!pagado && await _context.Pagos.AnyAsync(p => p.CobroEventoId == cobro.Id))
+                        throw new BadRequestException("El cobro tiene un recibo registrado. Eliminá el recibo desde el historial para volver a dejarlo pendiente.");
+                    cobro.Pagado = pagado;
+                    cobro.MontoPagado = pagado ? cobro.Monto : null;
+                    cobro.FechaPago = pagado ? DateTime.UtcNow : null;
+                }
+            }
 
             await ApplyPagoToEventoParticipanteAsync(inscripcion, pagado);
             var result = await _context.SaveChangesAsync() > 0;

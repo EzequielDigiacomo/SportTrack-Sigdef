@@ -614,6 +614,51 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.ToTable("Clubes", "catalogos");
                 });
 
+            modelBuilder.Entity("SportTrack_Sigdef.Entidades.Entidades.CobroEvento", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("EventoId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FechaGeneracion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaPago")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Monto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("MontoPagado")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool>("Pagado")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ParticipanteId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParticipanteId");
+
+                    b.HasIndex("EventoId", "ParticipanteId")
+                        .IsUnique();
+
+                    b.ToTable("CobrosEvento", "regatas");
+                });
+
             modelBuilder.Entity("SportTrack_Sigdef.Entidades.Entidades.DelegadoFederacionClub", b =>
                 {
                     b.Property<int>("IdParticipante")
@@ -958,6 +1003,9 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("FechaLimiteCambiosDelegados")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaLimitePago")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("GapEntrePruebas")
@@ -1568,6 +1616,9 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.Property<int?>("ClubId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("CobroEventoId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ComprobanteNombre")
                         .HasColumnType("text");
 
@@ -1609,6 +1660,8 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClubId");
+
+                    b.HasIndex("CobroEventoId");
 
                     b.HasIndex("InscripcionId");
 
@@ -2628,6 +2681,25 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.Navigation("PlanSaaS");
                 });
 
+            modelBuilder.Entity("SportTrack_Sigdef.Entidades.Entidades.CobroEvento", b =>
+                {
+                    b.HasOne("SportTrack_Sigdef.Entidades.Entidades.Evento", "Evento")
+                        .WithMany()
+                        .HasForeignKey("EventoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SportTrack_Sigdef.Entidades.Entidades.Participante", "Participante")
+                        .WithMany()
+                        .HasForeignKey("ParticipanteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Evento");
+
+                    b.Navigation("Participante");
+                });
+
             modelBuilder.Entity("SportTrack_Sigdef.Entidades.Entidades.DelegadoFederacionClub", b =>
                 {
                     b.HasOne("SportTrack_Sigdef.Entidades.Entidades.Club", "Club")
@@ -2870,6 +2942,11 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("FK_Pagos_Clubes");
 
+                    b.HasOne("SportTrack_Sigdef.Entidades.Entidades.CobroEvento", "CobroEvento")
+                        .WithMany()
+                        .HasForeignKey("CobroEventoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SportTrack_Sigdef.Entidades.Entidades.Inscripcion", "Inscripcion")
                         .WithMany()
                         .HasForeignKey("InscripcionId")
@@ -2883,6 +2960,8 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                         .HasConstraintName("FK_Pagos_Participantes");
 
                     b.Navigation("Club");
+
+                    b.Navigation("CobroEvento");
 
                     b.Navigation("Inscripcion");
 

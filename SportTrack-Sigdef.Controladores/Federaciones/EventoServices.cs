@@ -194,6 +194,9 @@ namespace SIGDEF.API.Services
                     Ciudad = eventoDto.Ciudad,
                     Provincia = eventoDto.Provincia,
                     PrecioBase = eventoDto.PrecioBase,
+                    FechaLimitePago = eventoDto.FechaLimitePago.HasValue
+                        ? DateTime.SpecifyKind(eventoDto.FechaLimitePago.Value.Date, DateTimeKind.Utc)
+                        : null,
                     CupoMaximo = eventoDto.CupoMaximo,
                     TieneCronometraje = eventoDto.TieneCronometraje,
                     RequiereCertificadoMedico = eventoDto.RequiereCertificadoMedico,
@@ -280,6 +283,12 @@ namespace SIGDEF.API.Services
                 evento.Ciudad = eventoDto.Ciudad;
                 evento.Provincia = eventoDto.Provincia;
                 evento.PrecioBase = eventoDto.PrecioBase;
+                if (eventoDto.ActualizarFechaLimitePago == true || eventoDto.FechaLimitePago.HasValue)
+                {
+                    evento.FechaLimitePago = eventoDto.FechaLimitePago.HasValue
+                        ? DateTime.SpecifyKind(eventoDto.FechaLimitePago.Value.Date, DateTimeKind.Utc)
+                        : null;
+                }
                 evento.CupoMaximo = eventoDto.CupoMaximo;
                 evento.TieneCronometraje = eventoDto.TieneCronometraje;
                 evento.RequiereCertificadoMedico = eventoDto.RequiereCertificadoMedico;

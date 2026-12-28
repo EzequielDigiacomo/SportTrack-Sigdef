@@ -15,6 +15,9 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         
         public int? InscripcionId { get; set; }
         public Inscripcion? Inscripcion { get; set; }
+
+        public int? CobroEventoId { get; set; }
+        public CobroEvento? CobroEvento { get; set; }
         
         public decimal Monto { get; set; }
         public DateTime FechaPago { get; set; } = DateTime.UtcNow;

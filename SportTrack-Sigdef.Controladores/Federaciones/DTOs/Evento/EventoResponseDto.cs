@@ -39,6 +39,7 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Evento
 
         // ?? CONFIGURACIÓN
         public decimal PrecioBase { get; set; }
+        public DateTime? FechaLimitePago { get; set; }
         public int CupoMaximo { get; set; }
         public bool TieneCronometraje { get; set; }
         public bool RequiereCertificadoMedico { get; set; }
@@ -99,6 +100,7 @@ namespace SportTrack_Sigdef.Entidades.DTOs.Evento
 
                 // ?? CONFIGURACIÓN
                 PrecioBase = evento.PrecioBase,
+                FechaLimitePago = evento.FechaLimitePago,
                 CupoMaximo = evento.CupoMaximo,
                 TieneCronometraje = evento.TieneCronometraje,
                 RequiereCertificadoMedico = evento.RequiereCertificadoMedico,

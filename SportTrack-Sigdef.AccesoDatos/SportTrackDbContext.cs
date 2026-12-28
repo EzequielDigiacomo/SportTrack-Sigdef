@@ -57,6 +57,7 @@ namespace SportTrack_Sigdef.AccesoDatos
         public DbSet<AudiencePeakSnapshot> AudiencePeakSnapshots { get; set; }
         public DbSet<AudienceMonitorSettings> AudienceMonitorSettings { get; set; }
         public DbSet<Pago> Pagos { get; set; }
+        public DbSet<CobroEvento> CobrosEvento { get; set; }
         public DbSet<AvisoPago> AvisosPago { get; set; }
 
         // Mensajería privada
@@ -908,6 +909,23 @@ namespace SportTrack_Sigdef.AccesoDatos
                     .HasConstraintName("FK_Pagos_Inscripciones");
             });
 
+            modelBuilder.Entity<CobroEvento>(entity =>
+            {
+                entity.ToTable("CobrosEvento", "regatas");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Monto).HasPrecision(18, 2);
+                entity.Property(e => e.MontoPagado).HasPrecision(18, 2);
+                entity.Property(e => e.Pagado).IsConcurrencyToken();
+                entity.HasIndex(e => new { e.EventoId, e.ParticipanteId }).IsUnique();
+                entity.HasOne(e => e.Evento).WithMany().HasForeignKey(e => e.EventoId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.Participante).WithMany().HasForeignKey(e => e.ParticipanteId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Pago>(entity =>
+            {
+                entity.HasOne(e => e.CobroEvento).WithMany().HasForeignKey(e => e.CobroEventoId).OnDelete(DeleteBehavior.SetNull);
+            });
+
             modelBuilder.Entity<AudiencePeakSnapshot>(entity =>
             {
                 entity.ToTable("AudiencePeakSnapshots");
@@ -1158,6 +1176,7 @@ namespace SportTrack_Sigdef.AccesoDatos
         private async Task<int> GuardarConVigenciasAsync(CancellationToken cancellationToken)
         {
             await AplicarVigenciasAsync(cancellationToken);
+            await SincronizarCobrosEventoAsync(cancellationToken);
             return await base.SaveChangesAsync(cancellationToken);
         }
     }

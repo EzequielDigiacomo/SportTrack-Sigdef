@@ -48,8 +48,10 @@ namespace SIGDEF.DTOs
         public List<DistanciaDTO> Distancias { get; set; } = new List<DistanciaDTO>();
 
         // ?? CONFIGURACIÓN
-        [Range(0, 100000, ErrorMessage = "El precio debe estar entre 0 y 100,000")]
+        [Range(0, 100000000, ErrorMessage = "El precio debe estar entre 0 y 100.000.000")]
         public decimal PrecioBase { get; set; } = 0;
+        public DateTime? FechaLimitePago { get; set; }
+        public bool? ActualizarFechaLimitePago { get; set; }
 
         [Range(1, 10000, ErrorMessage = "El cupo debe estar entre 1 y 10,000")]
         public int CupoMaximo { get; set; } = 100;

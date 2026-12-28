@@ -70,7 +70,10 @@ namespace SportTrack_Sigdef.Controladores.Evento
 
         public async Task<EventoDto> CreateEventoAsync(EventoCreateDto eventoDto)
         {
+            ValidarPrecio(eventoDto.PrecioBase);
             var evento = _mapper.Map<Entidades.Entidades.Evento>(eventoDto);
+            evento.PrecioBase = Math.Round(eventoDto.PrecioBase, 2);
+            evento.FechaLimitePago = NormalizarFechaPago(eventoDto.FechaLimitePago);
             
             // Forzar fecha a UTC para evitar error de Npgsql (timestamp with time zone)
             evento.Fecha = DateTime.SpecifyKind(evento.Fecha, DateTimeKind.Utc);
@@ -112,6 +115,15 @@ namespace SportTrack_Sigdef.Controladores.Evento
             return createdEventoDto;
         }
 
+        private static void ValidarPrecio(decimal precio)
+        {
+            if (precio < 0 || precio > 100000000)
+                throw new BadRequestException("El costo de inscripción debe estar entre 0 y 100.000.000.");
+        }
+
+        private static DateTime? NormalizarFechaPago(DateTime? fecha) =>
+            fecha.HasValue ? DateTime.SpecifyKind(fecha.Value.Date, DateTimeKind.Utc) : null;
+
         private async Task TryNotifyNewEventAsync(EventoDto createdEventoDto)
         {
             if (!createdEventoDto.FederacionId.HasValue || createdEventoDto.FederacionId.Value <= 0) return;
@@ -139,6 +151,9 @@ namespace SportTrack_Sigdef.Controladores.Evento
             {
                 throw new UnauthorizedAccessException("No tenés permisos para modificar un evento de otro club.");
             }
+
+            if (eventoDto.PrecioBase.HasValue) ValidarPrecio(eventoDto.PrecioBase.Value);
+            var limitePagoAnterior = existing.FechaLimitePago;
             
             var fechaAnterior = existing.Fecha;
             var fechaFinAnterior = existing.FechaFin;
@@ -149,6 +164,16 @@ namespace SportTrack_Sigdef.Controladores.Evento
                 eventoDto.Estado = nameof(EstadoEventoEnum.Programada);
 
             _mapper.Map(eventoDto, existing);
+
+            existing.PrecioBase = eventoDto.PrecioBase.HasValue
+                ? Math.Round(eventoDto.PrecioBase.Value, 2)
+                : existing.PrecioBase;
+            if (eventoDto.ActualizarFechaLimitePago == true)
+                existing.FechaLimitePago = NormalizarFechaPago(eventoDto.FechaLimitePago);
+            else if (eventoDto.FechaLimitePago.HasValue)
+                existing.FechaLimitePago = NormalizarFechaPago(eventoDto.FechaLimitePago);
+            else
+                existing.FechaLimitePago = limitePagoAnterior;
 
             if (!string.IsNullOrWhiteSpace(eventoDto.Modalidad))
             {

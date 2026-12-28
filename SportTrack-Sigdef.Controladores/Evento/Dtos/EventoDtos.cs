@@ -17,6 +17,8 @@ namespace SportTrack_Sigdef.Controladores.Evento.Dtos
         public DateTime FechaCreacion { get; set; }
         public DateTime? FechaFinInscripciones { get; set; }
         public DateTime? FechaLimiteCambiosDelegados { get; set; }
+        public decimal PrecioBase { get; set; }
+        public DateTime? FechaLimitePago { get; set; }
         public bool CambiosDelegadosHabilitados { get; set; } = true;
         public int? ClubId { get; set; }
         public int? FederacionId { get; set; }
@@ -66,6 +68,8 @@ namespace SportTrack_Sigdef.Controladores.Evento.Dtos
         public string? Ubicacion { get; set; }
         public DateTime? FechaFinInscripciones { get; set; }
         public DateTime? FechaLimiteCambiosDelegados { get; set; }
+        public decimal PrecioBase { get; set; }
+        public DateTime? FechaLimitePago { get; set; }
         public bool CambiosDelegadosHabilitados { get; set; } = true;
         public bool RestringirSoloCategoriaPropia { get; set; } = false;
         public bool PermitirSub23EnSenior { get; set; } = false;
@@ -103,6 +107,9 @@ namespace SportTrack_Sigdef.Controladores.Evento.Dtos
         public string? Estado { get; set; }
         public DateTime? FechaFinInscripciones { get; set; }
         public DateTime? FechaLimiteCambiosDelegados { get; set; }
+        public decimal? PrecioBase { get; set; }
+        public DateTime? FechaLimitePago { get; set; }
+        public bool? ActualizarFechaLimitePago { get; set; }
         public bool? CambiosDelegadosHabilitados { get; set; }
         public bool? RestringirSoloCategoriaPropia { get; set; }
         public bool? PermitirSub23EnSenior { get; set; }
