@@ -61,6 +61,9 @@ namespace SportTrack_Sigdef.Controladores.Pago
                 .Include(p => p.Club)
                 .Include(p => p.Participante)
                     .ThenInclude(pa => pa.Club)
+                .Include(p => p.Participante)
+                    .ThenInclude(pa => pa.AtletaFederacion)
+                        .ThenInclude(af => af.Club)
                 .Include(p => p.Inscripcion)
                     .ThenInclude(i => i.EventoPrueba)
                         .ThenInclude(ep => ep.Evento)
@@ -120,6 +123,12 @@ namespace SportTrack_Sigdef.Controladores.Pago
                 ClubNombre = p.Club?.Nombre,
                 ParticipanteId = p.ParticipanteId,
                 ParticipanteNombre = p.Participante != null ? $"{p.Participante.Nombre} {p.Participante.Apellido}" : null,
+                ParticipanteClubId = p.Participante?.AtletaFederacion != null
+                    ? p.Participante.AtletaFederacion.IdClub
+                    : p.Participante?.IdClub,
+                ParticipanteClubNombre = p.Participante?.AtletaFederacion != null
+                    ? p.Participante.AtletaFederacion.Club?.Nombre
+                    : p.Participante?.Club?.Nombre,
                 InscripcionId = p.InscripcionId,
                 EventoNombre = p.Inscripcion?.EventoPrueba?.Evento?.Nombre,
                 PruebaNombre = p.Inscripcion?.EventoPrueba?.Prueba != null 

@@ -11,6 +11,8 @@ namespace SportTrack_Sigdef.Controladores.Pago.Dtos
         public string? ClubNombre { get; set; }
         public int? ParticipanteId { get; set; }
         public string? ParticipanteNombre { get; set; }
+        public int? ParticipanteClubId { get; set; }
+        public string? ParticipanteClubNombre { get; set; }
         public int? InscripcionId { get; set; }
         public string? EventoNombre { get; set; }
         public string? PruebaNombre { get; set; }
