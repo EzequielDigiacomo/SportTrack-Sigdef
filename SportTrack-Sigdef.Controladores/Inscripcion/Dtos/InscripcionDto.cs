@@ -27,7 +27,18 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion.Dtos
         /// <summary>Sexo de la prueba (1 Masc, 2 Fem, 3 Mixto).</summary>
         public int? SexoId { get; set; }
 
+        /// <summary>Carreras del cronograma donde está asignado el bote.</summary>
+        public ICollection<InscripcionCarreraDto> Carreras { get; set; } = new List<InscripcionCarreraDto>();
+
         public ICollection<InscripcionTripulanteDto> Tripulantes { get; set; } = new List<InscripcionTripulanteDto>();
+    }
+
+    public class InscripcionCarreraDto
+    {
+        public int FaseId { get; set; }
+        public int NumeroPrueba { get; set; }
+        public string NombreFase { get; set; } = string.Empty;
+        public DateTime? FechaHoraProgramada { get; set; }
     }
 
     public class InscripcionTripulanteDto

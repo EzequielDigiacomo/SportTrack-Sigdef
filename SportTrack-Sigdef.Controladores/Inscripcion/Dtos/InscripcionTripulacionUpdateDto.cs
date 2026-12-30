@@ -77,6 +77,7 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion.Dtos
         public string ClubNombre { get; set; } = string.Empty;
         public DateTime ExpiraEn { get; set; }
         public bool CambiosAbiertos { get; set; }
+        public DateTime FechaInicioEvento { get; set; }
         public IEnumerable<InscripcionDto> Inscripciones { get; set; } = new List<InscripcionDto>();
         public IEnumerable<AtletaCambioDto> AtletasClub { get; set; } = new List<AtletaCambioDto>();
     }

@@ -127,7 +127,8 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
         public async Task<CambiosAccesoResumenDto> GetResumenByTokenAsync(string token)
         {
             var entity = await LoadValidTokenAsync(token);
-            var insc = await _inscripcionService.GetInscripcionesByEventoAndClubAsync(entity.IdEvento, entity.IdClub);
+            var insc = (await _inscripcionService.GetInscripcionesByEventoAndClubAsync(entity.IdEvento, entity.IdClub)).ToList();
+            await AsignarCarrerasAsync(entity.IdEvento, insc);
             var evento = entity.Evento;
 
             var atletas = await _context.Participantes
@@ -155,9 +156,80 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
                 ClubNombre = entity.Club?.Nombre ?? string.Empty,
                 ExpiraEn = entity.ExpiraEn,
                 CambiosAbiertos = EventoCambiosPolicy.PermiteCambiosDelegados(evento) && !entity.Revocado && entity.ExpiraEn >= DateTime.UtcNow,
+                FechaInicioEvento = evento.FechaInicio,
                 Inscripciones = insc,
                 AtletasClub = atletas
             };
+        }
+
+        /// <summary>
+        /// Numera las carreras como el cronograma (orden por horario) y marca en qué serie corre cada bote.
+        /// </summary>
+        private async Task AsignarCarrerasAsync(int eventoId, List<InscripcionDto> inscripciones)
+        {
+            if (inscripciones.Count == 0) return;
+
+            var fases = await _context.Fases
+                .AsNoTracking()
+                .Where(f => f.Etapa.EventoPrueba.IdEvento == eventoId)
+                .Select(f => new
+                {
+                    f.Id,
+                    f.NombreFase,
+                    f.NumeroFase,
+                    f.FechaHoraProgramada,
+                    EtapaOrden = f.Etapa.Orden,
+                    FechaPrueba = f.Etapa.EventoPrueba.FechaHora,
+                    EventoPruebaId = f.Etapa.EventoPruebaId,
+                    InscripcionIds = f.Resultados.Select(r => r.InscripcionId).ToList()
+                })
+                .ToListAsync();
+
+            var ordenadas = fases
+                .OrderBy(f => f.FechaHoraProgramada ?? f.FechaPrueba)
+                .ThenBy(f => f.FechaPrueba)
+                .ThenBy(f => f.EtapaOrden)
+                .ThenBy(f => f.NumeroFase)
+                .ThenBy(f => f.Id)
+                .ToList();
+
+            var carrerasPorInscripcion = new Dictionary<int, List<InscripcionCarreraDto>>();
+            for (var i = 0; i < ordenadas.Count; i++)
+            {
+                var fase = ordenadas[i];
+                var carrera = new InscripcionCarreraDto
+                {
+                    FaseId = fase.Id,
+                    NumeroPrueba = i + 1,
+                    NombreFase = fase.NombreFase ?? string.Empty,
+                    FechaHoraProgramada = fase.FechaHoraProgramada
+                };
+
+                foreach (var inscripcionId in fase.InscripcionIds.Distinct())
+                {
+                    if (!carrerasPorInscripcion.TryGetValue(inscripcionId, out var lista))
+                    {
+                        lista = new List<InscripcionCarreraDto>();
+                        carrerasPorInscripcion[inscripcionId] = lista;
+                    }
+                    lista.Add(carrera);
+                }
+            }
+
+            foreach (var inscripcion in inscripciones)
+            {
+                inscripcion.Carreras = carrerasPorInscripcion.TryGetValue(inscripcion.Id, out var carreras)
+                    ? carreras
+                    : new List<InscripcionCarreraDto>();
+            }
+
+            inscripciones.Sort((a, b) =>
+            {
+                var numA = a.Carreras.Count > 0 ? a.Carreras.Min(c => c.NumeroPrueba) : int.MaxValue;
+                var numB = b.Carreras.Count > 0 ? b.Carreras.Min(c => c.NumeroPrueba) : int.MaxValue;
+                if (numA != numB) return numA.CompareTo(numB);
+                return string.Compare(a.PruebaNombre, b.PruebaNombre, StringComparison.OrdinalIgnoreCase);
+            });
         }
 
         public async Task<InscripcionDto> UpdateTripulacionByTokenAsync(
