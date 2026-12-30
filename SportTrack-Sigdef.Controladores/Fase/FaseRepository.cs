@@ -11,6 +11,9 @@ namespace SportTrack_Sigdef.Controladores.Fase
     {
         Task<IEnumerable<Entidades.Entidades.Fase>> GetByEventoPruebaIdAsync(int eventoPruebaId);
         Task<Entidades.Entidades.Fase?> GetByIdAsync(int id);
+        Task<List<Entidades.Entidades.Fase>> GetByIdsForHorarioAsync(IReadOnlyCollection<int> ids);
+        Task<List<Entidades.Entidades.Fase>> GetHorariosByEventoPruebaIdsAsync(IReadOnlyCollection<int> eventoPruebaIds);
+        Task SaveChangesAsync();
         Task<Entidades.Entidades.Fase> CreateAsync(Entidades.Entidades.Fase fase);
         Task<IEnumerable<Entidades.Entidades.Fase>> CreateManyAsync(IEnumerable<Entidades.Entidades.Fase> fases);
         Task DeleteByEventoPruebaIdAsync(int eventoPruebaId);
@@ -69,6 +72,28 @@ namespace SportTrack_Sigdef.Controladores.Fase
                 .ThenBy(f => f.NumeroFase)
                 .ToListAsync();
         }
+
+        public async Task<List<Entidades.Entidades.Fase>> GetByIdsForHorarioAsync(IReadOnlyCollection<int> ids)
+        {
+            if (ids == null || ids.Count == 0) return new List<Entidades.Entidades.Fase>();
+            return await _context.Fases
+                .Include(f => f.Etapa)
+                    .ThenInclude(e => e.EventoPrueba)
+                .Where(f => ids.Contains(f.Id))
+                .ToListAsync();
+        }
+
+        public async Task<List<Entidades.Entidades.Fase>> GetHorariosByEventoPruebaIdsAsync(IReadOnlyCollection<int> eventoPruebaIds)
+        {
+            if (eventoPruebaIds == null || eventoPruebaIds.Count == 0) return new List<Entidades.Entidades.Fase>();
+            return await _context.Fases
+                .AsNoTracking()
+                .Include(f => f.Etapa)
+                .Where(f => eventoPruebaIds.Contains(f.Etapa.EventoPruebaId))
+                .ToListAsync();
+        }
+
+        public Task SaveChangesAsync() => _context.SaveChangesAsync();
 
         public async Task<Entidades.Entidades.Fase?> GetByIdAsync(int id)
         {

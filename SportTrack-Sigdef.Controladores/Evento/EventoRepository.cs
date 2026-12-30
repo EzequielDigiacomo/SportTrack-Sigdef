@@ -205,6 +205,16 @@ namespace SportTrack_Sigdef.Controladores.Evento
                 .FirstOrDefaultAsync(ep => ep.IdEventoPrueba == id);
         }
 
+        public async Task<List<EventoPrueba>> GetEventoPruebasByIdsAsync(IReadOnlyCollection<int> ids)
+        {
+            if (ids == null || ids.Count == 0) return new List<EventoPrueba>();
+            return await _context.EventoPruebas
+                .Where(ep => ids.Contains(ep.IdEventoPrueba))
+                .ToListAsync();
+        }
+
+        public Task SaveChangesAsync() => _context.SaveChangesAsync();
+
         public async Task<EventoPrueba> AssignPruebaAsync(EventoPrueba eventoPrueba)
         {
             _context.EventoPruebas.Add(eventoPrueba);

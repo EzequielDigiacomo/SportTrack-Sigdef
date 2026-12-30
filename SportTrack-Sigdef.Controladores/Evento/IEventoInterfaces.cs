@@ -16,6 +16,8 @@ namespace SportTrack_Sigdef.Controladores.Evento
         Task<IEnumerable<Entidades.Entidades.Evento>> GetProximosAsync(int? clubId = null, string? rol = null, int? federacionId = null);
         Task<IEnumerable<Entidades.Entidades.EventoPrueba>> GetPruebasByEventoIdAsync(int eventoId);
         Task<Entidades.Entidades.EventoPrueba?> GetEventoPruebaByIdAsync(int id);
+        Task<List<Entidades.Entidades.EventoPrueba>> GetEventoPruebasByIdsAsync(IReadOnlyCollection<int> ids);
+        Task SaveChangesAsync();
         Task<Entidades.Entidades.EventoPrueba> AssignPruebaAsync(Entidades.Entidades.EventoPrueba eventoPrueba);
         Task<Entidades.Entidades.EventoPrueba> UpdateEventoPruebaAsync(Entidades.Entidades.EventoPrueba eventoPrueba);
         Task<bool> UnassignPruebaAsync(int id);

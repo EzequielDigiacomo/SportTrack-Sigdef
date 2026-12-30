@@ -875,25 +875,28 @@ namespace SportTrack_Sigdef.Controladores.Fase
         {
             var touchedEventos = new HashSet<int>();
             var touchedEventoPruebas = new HashSet<int>();
+            var ids = dto.Select(item => item.Id).Distinct().ToList();
+            var fases = await _faseRepository.GetByIdsForHorarioAsync(ids);
+            var fasesPorId = fases.ToDictionary(f => f.Id);
 
             foreach (var item in dto)
             {
-                var fase = await _faseRepository.GetByIdAsync(item.Id);
-                if (fase != null)
-                {
-                    // Si el Kind es Utc, lo dejamos como está. 
-                    // Si es Unspecified (viene del string sin Z), lo tratamos como UTC para no romper la lógica de la BD,
-                    // pero lo ideal es que el frontend mande el ISO con Z (como acabamos de corregir).
-                    fase.FechaHoraProgramada = item.FechaHoraProgramada.Kind == DateTimeKind.Utc 
-                        ? item.FechaHoraProgramada 
-                        : DateTime.SpecifyKind(item.FechaHoraProgramada, DateTimeKind.Utc);
-                    await _faseRepository.UpdateAsync(fase);
+                if (!fasesPorId.TryGetValue(item.Id, out var fase)) continue;
 
-                    var scope = await ResolveFaseScopeAsync(fase, item.Id);
-                    if (scope.EventoId.HasValue) touchedEventos.Add(scope.EventoId.Value);
-                    if (scope.EventoPruebaId.HasValue) touchedEventoPruebas.Add(scope.EventoPruebaId.Value);
-                }
+                // Si el Kind es Utc, lo dejamos como está. 
+                // Si es Unspecified (viene del string sin Z), lo tratamos como UTC para no romper la lógica de la BD,
+                // pero lo ideal es que el frontend mande el ISO con Z (como acabamos de corregir).
+                fase.FechaHoraProgramada = item.FechaHoraProgramada.Kind == DateTimeKind.Utc 
+                    ? item.FechaHoraProgramada 
+                    : DateTime.SpecifyKind(item.FechaHoraProgramada, DateTimeKind.Utc);
+
+                var eventoId = fase.Etapa?.EventoPrueba?.IdEvento;
+                var eventoPruebaId = fase.Etapa?.EventoPruebaId;
+                if (eventoId.HasValue) touchedEventos.Add(eventoId.Value);
+                if (eventoPruebaId.HasValue) touchedEventoPruebas.Add(eventoPruebaId.Value);
             }
+
+            await _faseRepository.SaveChangesAsync();
 
             // Sincronizar Armar Schedule (EventoPrueba.FechaHora):
             // - 1 fase tocada de esa prueba → esa hora
@@ -903,17 +906,23 @@ namespace SportTrack_Sigdef.Controladores.Fase
                 .Select(g => g.First())
                 .ToDictionary(item => item.Id, item => item.FechaHoraProgramada);
 
+            var fasesPorPrueba = (await _faseRepository.GetHorariosByEventoPruebaIdsAsync(touchedEventoPruebas))
+                .GroupBy(f => f.Etapa.EventoPruebaId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var eventoPruebas = (await _eventoRepository.GetEventoPruebasByIdsAsync(touchedEventoPruebas))
+                .ToDictionary(ep => ep.IdEventoPrueba);
+
             foreach (var epId in touchedEventoPruebas)
             {
-                var fasesEp = (await _faseRepository.GetByEventoPruebaIdAsync(epId)).ToList();
+                if (!fasesPorPrueba.TryGetValue(epId, out var fasesEp)) continue;
                 var touchedOfEp = fasesEp.Where(f => updatedByEp.ContainsKey(f.Id)).ToList();
                 if (touchedOfEp.Count == 0) continue;
 
                 DateTime nuevaHoraEp;
                 if (touchedOfEp.Count == 1)
                 {
-                    nuevaHoraEp = touchedOfEp[0].FechaHoraProgramada
-                        ?? updatedByEp[touchedOfEp[0].Id];
+                    nuevaHoraEp = updatedByEp[touchedOfEp[0].Id];
                 }
                 else
                 {
@@ -928,13 +937,14 @@ namespace SportTrack_Sigdef.Controladores.Fase
                 if (nuevaHoraEp.Kind != DateTimeKind.Utc)
                     nuevaHoraEp = DateTime.SpecifyKind(nuevaHoraEp, DateTimeKind.Utc);
 
-                var ep = await _eventoRepository.GetEventoPruebaByIdAsync(epId);
-                if (ep == null) continue;
+                if (!eventoPruebas.TryGetValue(epId, out var ep)) continue;
 
                 ep.FechaHora = nuevaHoraEp;
-                await _eventoRepository.UpdateEventoPruebaAsync(ep);
                 _liveCache.InvalidateEventoPrueba(epId, ep.IdEvento);
             }
+
+            if (eventoPruebas.Count > 0)
+                await _eventoRepository.SaveChangesAsync();
 
             foreach (var epId in touchedEventoPruebas)
                 _liveCache.Remove(LiveCacheKeys.FasesByEventoPrueba(epId));
