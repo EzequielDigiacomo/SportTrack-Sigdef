@@ -136,7 +136,8 @@ namespace SportTrack_Sigdef.Controllers
             [FromQuery] int limit = 100,
             [FromQuery] int? pageNumber = null,
             [FromQuery] int pageSize = 10,
-            [FromQuery] string search = null)
+            [FromQuery] string search = null,
+            [FromQuery] int? idFederacion = null)
         {
             // Solo permitir a usuarios específicos o con el rol SuperAdmin
             var userRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
@@ -156,6 +157,11 @@ namespace SportTrack_Sigdef.Controllers
             if (!string.IsNullOrEmpty(modulo))
             {
                 query = query.Where(a => a.Modulo == modulo);
+            }
+
+            if (idFederacion.HasValue && idFederacion.Value > 0)
+            {
+                query = ApplyFederacionScope(query, idFederacion.Value);
             }
 
             if (!string.IsNullOrWhiteSpace(search))
@@ -441,6 +447,30 @@ namespace SportTrack_Sigdef.Controllers
             {
                 return BadRequest(new { message = ex.Message });
             }
+        }
+
+        /// <summary>
+        /// Movimientos de usuarios de la federación (admins de fed y usuarios de sus clubes).
+        /// Misma regla que la purga por federación.
+        /// </summary>
+        private IQueryable<SportTrack_Sigdef.Entidades.Entidades.Auditoria> ApplyFederacionScope(
+            IQueryable<SportTrack_Sigdef.Entidades.Entidades.Auditoria> query,
+            int federacionId)
+        {
+            var clubIds = _context.Clubes
+                .AsNoTracking()
+                .Where(c => c.IdFederacion == federacionId)
+                .Select(c => c.IdClub);
+
+            var usernames = _context.Usuarios
+                .AsNoTracking()
+                .Where(u =>
+                    u.IdFederacion == federacionId
+                    || (u.IdClub.HasValue && clubIds.Contains(u.IdClub.Value)))
+                .Select(u => u.Username)
+                .Distinct();
+
+            return query.Where(a => usernames.Contains(a.Usuario));
         }
 
         private async Task PurgeForbidSchemeNoiseAsync()
