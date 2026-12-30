@@ -70,6 +70,8 @@ namespace SportTrack_Sigdef.Entidades.Entidades
         
         // Configuración de Cronograma Inteligente
         public TimeSpan HoraInicioEvento { get; set; } = new TimeSpan(8, 0, 0); // 08:00 default
+        /// <summary>Cierre de la jornada. Si la siguiente salida supera este horario, pasa al día siguiente.</summary>
+        public TimeSpan HoraFinEvento { get; set; } = new TimeSpan(18, 0, 0); // 18:00 default
         public int CarrilesDisponibles { get; set; } = 9;
         public PerfilTiempoEnum PerfilTiempo { get; set; } = PerfilTiempoEnum.Estandar;
         public TimeSpan HoraInicioReceso { get; set; } = new TimeSpan(13, 0, 0); // 13:00 default

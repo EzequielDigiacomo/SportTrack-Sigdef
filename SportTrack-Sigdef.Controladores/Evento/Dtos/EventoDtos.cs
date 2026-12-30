@@ -42,6 +42,7 @@ namespace SportTrack_Sigdef.Controladores.Evento.Dtos
         public bool LimitacionBotesAB { get; set; }
         public bool PermitirMezclarCategorias { get; set; }
         public string HoraInicioEvento { get; set; } = "08:00";
+        public string HoraFinEvento { get; set; } = "18:00";
         public int CarrilesDisponibles { get; set; }
         public string PerfilTiempo { get; set; } = "Estandar";
         public string HoraInicioReceso { get; set; } = "13:00";
@@ -83,6 +84,7 @@ namespace SportTrack_Sigdef.Controladores.Evento.Dtos
         public string Modalidad { get; set; } = "Velocidad";
         public bool InscripcionesHabilitadas { get; set; } = true;
         public string HoraInicioEvento { get; set; } = "08:00";
+        public string HoraFinEvento { get; set; } = "18:00";
         public int CarrilesDisponibles { get; set; } = 9;
         public string PerfilTiempo { get; set; } = "Estandar";
         public string HoraInicioReceso { get; set; } = "13:00";
@@ -123,6 +125,7 @@ namespace SportTrack_Sigdef.Controladores.Evento.Dtos
         /// <summary>Velocidad | Maraton</summary>
         public string? Modalidad { get; set; }
         public string? HoraInicioEvento { get; set; }
+        public string? HoraFinEvento { get; set; }
         public int? CarrilesDisponibles { get; set; }
         public string? PerfilTiempo { get; set; }
         public string? HoraInicioReceso { get; set; }

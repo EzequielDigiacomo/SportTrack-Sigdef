@@ -1014,6 +1014,9 @@ namespace SportTrack_Sigdef.AccesoDatos.Migrations
                     b.Property<int>("GapRecuperacionMinutos")
                         .HasColumnType("integer");
 
+                    b.Property<TimeSpan>("HoraFinEvento")
+                        .HasColumnType("interval");
+
                     b.Property<TimeSpan>("HoraFinReceso")
                         .HasColumnType("interval");
 

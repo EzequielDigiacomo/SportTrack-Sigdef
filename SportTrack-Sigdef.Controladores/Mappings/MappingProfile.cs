@@ -93,6 +93,7 @@ namespace SportTrack_Sigdef.Controladores.Mappings
                 .ForMember(dest => dest.Estado, opt => opt.MapFrom(src => src.Estado.ToString()))
                 .ForMember(dest => dest.ClubNombre, opt => opt.MapFrom(src => src.Club != null ? src.Club.Nombre : "Federación"))
                 .ForMember(dest => dest.HoraInicioEvento, opt => opt.MapFrom(src => src.HoraInicioEvento.ToString(@"hh\:mm")))
+                .ForMember(dest => dest.HoraFinEvento, opt => opt.MapFrom(src => src.HoraFinEvento.ToString(@"hh\:mm")))
                 .ForMember(dest => dest.HoraInicioReceso, opt => opt.MapFrom(src => src.HoraInicioReceso.ToString(@"hh\:mm")))
                 .ForMember(dest => dest.HoraFinReceso, opt => opt.MapFrom(src => src.HoraFinReceso.ToString(@"hh\:mm")))
                 .ForMember(dest => dest.PerfilTiempo, opt => opt.MapFrom(src => src.PerfilTiempo.ToString()))
@@ -104,6 +105,7 @@ namespace SportTrack_Sigdef.Controladores.Mappings
                 .ForMember(dest => dest.IdClub, opt => opt.MapFrom(src => src.ClubId))
                 .ForMember(dest => dest.IdFederacion, opt => opt.MapFrom(src => src.FederacionId))
                 .ForMember(dest => dest.HoraInicioEvento, opt => opt.MapFrom(src => TimeSpan.Parse(src.HoraInicioEvento)))
+                .ForMember(dest => dest.HoraFinEvento, opt => opt.MapFrom(src => TimeSpan.Parse(string.IsNullOrEmpty(src.HoraFinEvento) ? "18:00" : src.HoraFinEvento)))
                 .ForMember(dest => dest.HoraInicioReceso, opt => opt.MapFrom(src => TimeSpan.Parse(src.HoraInicioReceso)))
                 .ForMember(dest => dest.HoraFinReceso, opt => opt.MapFrom(src => TimeSpan.Parse(src.HoraFinReceso)))
                 .ForMember(dest => dest.PerfilTiempo, opt => opt.MapFrom(src => Enum.Parse<PerfilTiempoEnum>(src.PerfilTiempo)));
@@ -112,6 +114,7 @@ namespace SportTrack_Sigdef.Controladores.Mappings
                 .ForMember(dest => dest.IdClub, opt => opt.MapFrom(src => src.ClubId))
                 .ForMember(dest => dest.IdFederacion, opt => opt.MapFrom(src => src.FederacionId))
                 .ForMember(dest => dest.HoraInicioEvento, opt => opt.MapFrom(src => string.IsNullOrEmpty(src.HoraInicioEvento) ? default : TimeSpan.Parse(src.HoraInicioEvento)))
+                .ForMember(dest => dest.HoraFinEvento, opt => opt.MapFrom(src => string.IsNullOrEmpty(src.HoraFinEvento) ? default : TimeSpan.Parse(src.HoraFinEvento)))
                 .ForMember(dest => dest.HoraInicioReceso, opt => opt.MapFrom(src => string.IsNullOrEmpty(src.HoraInicioReceso) ? default : TimeSpan.Parse(src.HoraInicioReceso)))
                 .ForMember(dest => dest.HoraFinReceso, opt => opt.MapFrom(src => string.IsNullOrEmpty(src.HoraFinReceso) ? default : TimeSpan.Parse(src.HoraFinReceso)))
                 .ForMember(dest => dest.PerfilTiempo, opt => opt.MapFrom(src => string.IsNullOrEmpty(src.PerfilTiempo) ? default : Enum.Parse<PerfilTiempoEnum>(src.PerfilTiempo)))
