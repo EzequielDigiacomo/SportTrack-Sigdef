@@ -114,9 +114,9 @@ namespace SportTrack_Sigdef.Controllers.Eventos
         [HttpGet("{id}/fases")]
         [AllowAnonymous]
         [EnableRateLimiting("live")]
-        public async Task<ActionResult<IEnumerable<FaseDto>>> GetFases(int id)
+        public async Task<ActionResult<IEnumerable<FaseDto>>> GetFases(int id, [FromQuery] bool refresh = false)
         {
-            var result = await _faseService.GetFasesPorEventoAsync(id);
+            var result = await _faseService.GetFasesPorEventoAsync(id, bypassCache: refresh);
             return Ok(result);
         }
 

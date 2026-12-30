@@ -16,7 +16,7 @@ namespace SportTrack_Sigdef.Controladores.Fase
 {
     public interface IFaseService
     {
-        Task<IEnumerable<FaseDto>> GetFasesPorEventoPruebaAsync(int eventoPruebaId);
+        Task<IEnumerable<FaseDto>> GetFasesPorEventoPruebaAsync(int eventoPruebaId, bool bypassCache = false);
         Task<IEnumerable<FaseDto>> GenerarFasesAutoAsync(int eventoPruebaId);
         Task<IEnumerable<FaseDto>> PromoverFasesAsync(int eventoPruebaId);
         Task<FaseDto> IniciarFaseAsync(int id, DateTime? manualStartTime = null);
@@ -72,8 +72,11 @@ namespace SportTrack_Sigdef.Controladores.Fase
         public Task<int?> GetEventoIdByFaseIdAsync(int faseId) =>
             _faseRepository.GetEventoIdByFaseIdAsync(faseId);
 
-        public async Task<IEnumerable<FaseDto>> GetFasesPorEventoPruebaAsync(int eventoPruebaId)
+        public async Task<IEnumerable<FaseDto>> GetFasesPorEventoPruebaAsync(int eventoPruebaId, bool bypassCache = false)
         {
+            if (bypassCache)
+                _liveCache.Remove(LiveCacheKeys.FasesByEventoPrueba(eventoPruebaId));
+
             return await _liveCache.GetOrCreateAsync(
                 LiveCacheKeys.FasesByEventoPrueba(eventoPruebaId),
                 LiveReadTtl,

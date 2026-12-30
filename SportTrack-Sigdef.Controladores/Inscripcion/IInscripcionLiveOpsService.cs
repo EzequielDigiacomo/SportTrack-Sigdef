@@ -13,5 +13,6 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
         Task BajaBoteAsync(int inscripcionId, bool force);
         Task<InscripcionDto> AgregarBoteAsync(LiveAgregarBoteDto dto);
         Task<InscripcionDto> MoverPruebaAsync(int inscripcionId, LiveMoverPruebaDto dto);
+        Task NotifyStartListChangedAsync(int? eventoId, int? eventoPruebaId = null, int? faseId = null);
     }
 }

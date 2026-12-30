@@ -16,15 +16,18 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
         private readonly SportTrackDbContext _context;
         private readonly IInscripcionService _inscripcionService;
         private readonly IAuditService _auditService;
+        private readonly IInscripcionLiveOpsService _liveOpsService;
 
         public TokenAccesoCambiosService(
             SportTrackDbContext context,
             IInscripcionService inscripcionService,
-            IAuditService auditService)
+            IAuditService auditService,
+            IInscripcionLiveOpsService liveOpsService)
         {
             _context = context;
             _inscripcionService = inscripcionService;
             _auditService = auditService;
+            _liveOpsService = liveOpsService;
         }
 
         public async Task<IEnumerable<TokenAccesoCambiosDto>> GenerarAsync(
@@ -175,6 +178,7 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
 
             entity.Usos += 1;
             await _context.SaveChangesAsync();
+            await _liveOpsService.NotifyStartListChangedAsync(entity.IdEvento, result.EventoPruebaId);
             return result;
         }
 

@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.SignalR;
 using SportTrack_Sigdef.Controladores.Exceptions;
+using SportTrack_Sigdef.Controladores.Hubs;
 using SportTrack_Sigdef.Controladores.Inscripcion.Dtos;
 using SportTrack_Sigdef.Controladores.Caching;
 using SportTrack_Sigdef.Entidades.Enums;
@@ -18,17 +20,20 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
         private readonly IInscripcionRepository _repo;
         private readonly IAuditService _auditService;
         private readonly ILiveCacheService _liveCache;
+        private readonly IHubContext<TimingHub> _hubContext;
 
         public InscripcionLiveOpsService(
             IInscripcionService inscripcionService,
             IInscripcionRepository repo,
             IAuditService auditService,
-            ILiveCacheService liveCache)
+            ILiveCacheService liveCache,
+            IHubContext<TimingHub> hubContext)
         {
             _inscripcionService = inscripcionService;
             _repo = repo;
             _auditService = auditService;
             _liveCache = liveCache;
+            _hubContext = hubContext;
         }
 
         public async Task<InscripcionDto> UpdateTripulacionAdminAsync(int inscripcionId, InscripcionTripulacionUpdateDto dto)
@@ -36,7 +41,9 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
             var result = await _inscripcionService.UpdateTripulacionAsync(
                 inscripcionId, dto, clubScope: null, bypassDeadline: true, requireSameClub: true);
             var insc = await _repo.GetByIdAsync(inscripcionId);
-            InvalidateScope(insc?.EventoPrueba?.IdEvento, insc?.IdEventoPrueba ?? result.EventoPruebaId);
+            await NotifyStartListChangedAsync(
+                insc?.EventoPrueba?.IdEvento,
+                insc?.IdEventoPrueba ?? result.EventoPruebaId);
             return result;
         }
 
@@ -56,6 +63,7 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
                 $"Participante {participanteId} renombrado a {p.Nombre} {p.Apellido}",
                 null,
                 "Participantes");
+            await NotifyStartListChangedAsync(null);
         }
 
         public async Task<InscripcionDto> UpdateNumeroCompetidorAsync(int inscripcionId, string numeroCompetidor)
@@ -75,7 +83,7 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
                 insc.EventoPrueba?.IdEvento,
                 insc.IdEventoPrueba);
 
-            InvalidateScope(insc.EventoPrueba?.IdEvento, insc.IdEventoPrueba);
+            await NotifyStartListChangedAsync(insc.EventoPrueba?.IdEvento, insc.IdEventoPrueba);
             return await _inscripcionService.GetInscripcionByIdAsync(inscripcionId);
         }
 
@@ -116,21 +124,22 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
             await _repo.SaveResultadosAsync(dto.Asignaciones.Select(a => byId[a.ResultadoId]));
 
             var epId = fase.Etapa?.EventoPruebaId;
+            int? eventoId = null;
+            if (epId.HasValue)
+            {
+                var ep = await _repo.GetEventoPruebaAsync(epId.Value);
+                eventoId = ep?.IdEvento;
+            }
+
             await _auditService.RegistrarAccionAsync(
                 "LIVE_LANES",
                 $"Reasignación de {dto.Asignaciones.Count} carriles en fase {faseId} ({fase.NombreFase})",
                 null,
                 "Fases",
-                null,
+                eventoId,
                 epId);
 
-            _liveCache.InvalidateFase(faseId, eventoPruebaId: epId);
-            if (epId.HasValue)
-            {
-                var ep = await _repo.GetEventoPruebaAsync(epId.Value);
-                if (ep != null)
-                    _liveCache.InvalidateEvento(ep.IdEvento);
-            }
+            await NotifyStartListChangedAsync(eventoId, epId, faseId);
         }
 
         public async Task BajaBoteAsync(int inscripcionId, bool force)
@@ -155,7 +164,7 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
                 eventoId,
                 epId);
 
-            InvalidateScope(eventoId, epId);
+            await NotifyStartListChangedAsync(eventoId, epId);
         }
 
         public async Task<InscripcionDto> AgregarBoteAsync(LiveAgregarBoteDto dto)
@@ -231,7 +240,7 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
                 ep.IdEvento,
                 dto.EventoPruebaId);
 
-            InvalidateScope(ep.IdEvento, dto.EventoPruebaId, fase.Id);
+            await NotifyStartListChangedAsync(ep.IdEvento, dto.EventoPruebaId, fase.Id);
             return await _inscripcionService.GetInscripcionByIdAsync(created.Id);
         }
 
@@ -292,9 +301,34 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
                 destino.IdEvento,
                 dto.EventoPruebaIdDestino);
 
-            InvalidateScope(origenEventoId, origenEpId);
-            InvalidateScope(destino.IdEvento, dto.EventoPruebaIdDestino, fase?.Id);
+            await NotifyStartListChangedAsync(origenEventoId, origenEpId);
+            await NotifyStartListChangedAsync(destino.IdEvento, dto.EventoPruebaIdDestino, fase?.Id);
             return await _inscripcionService.GetInscripcionByIdAsync(inscripcionId);
+        }
+
+        public async Task NotifyStartListChangedAsync(int? eventoId, int? eventoPruebaId = null, int? faseId = null)
+        {
+            InvalidateScope(eventoId, eventoPruebaId, faseId);
+
+            var payload = new
+            {
+                eventoId,
+                eventoPruebaId,
+                faseId
+            };
+
+            if (eventoId.HasValue)
+            {
+                await _hubContext.Clients.Group(TimingGroups.Event(eventoId.Value))
+                    .SendAsync("globalStartListUpdated", payload);
+            }
+            else
+            {
+                await _hubContext.Clients.All.SendAsync("globalStartListUpdated", payload);
+            }
+
+            await _hubContext.Clients.Group(TimingGroups.Operators)
+                .SendAsync("globalStartListUpdated", payload);
         }
 
         private void InvalidateScope(int? eventoId, int? eventoPruebaId, int? faseId = null)
