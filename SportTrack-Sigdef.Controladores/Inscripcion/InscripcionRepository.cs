@@ -315,6 +315,34 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
             await _context.SaveChangesAsync();
         }
 
+        public async Task ReplaceTripulacionesAsync(
+            IEnumerable<(Entidades.Entidades.Inscripcion Inscripcion, int TitularId, IEnumerable<(int ParticipanteId, int? PosicionEnBote)> Tripulantes)> cambios)
+        {
+            foreach (var cambio in cambios)
+            {
+                var existentes = await _context.InscripcionTripulantes
+                    .Where(t => t.InscripcionId == cambio.Inscripcion.IdInscripcion)
+                    .ToListAsync();
+                if (existentes.Count > 0)
+                    _context.InscripcionTripulantes.RemoveRange(existentes);
+
+                cambio.Inscripcion.IdParticipante = cambio.TitularId;
+                _context.Entry(cambio.Inscripcion).State = EntityState.Modified;
+
+                foreach (var t in cambio.Tripulantes)
+                {
+                    _context.InscripcionTripulantes.Add(new InscripcionTripulante
+                    {
+                        InscripcionId = cambio.Inscripcion.IdInscripcion,
+                        ParticipanteId = t.ParticipanteId,
+                        PosicionEnBote = t.PosicionEnBote
+                    });
+                }
+            }
+
+            await _context.SaveChangesAsync();
+        }
+
         public async Task<Entidades.Entidades.Participante?> GetParticipanteAsync(int participanteId)
         {
             return await _context.Participantes

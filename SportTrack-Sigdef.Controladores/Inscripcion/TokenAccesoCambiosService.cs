@@ -254,6 +254,27 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
             return result;
         }
 
+        public async Task<IEnumerable<InscripcionDto>> UpdateTripulacionesByTokenAsync(
+            string token,
+            InscripcionTripulacionLoteDto dto)
+        {
+            var entity = await LoadValidTokenAsync(token);
+            if (!EventoCambiosPolicy.PermiteCambiosDelegados(entity.Evento))
+                throw new BadRequestException("La ventana de cambios está cerrada.");
+
+            var result = (await _inscripcionService.UpdateTripulacionesAsync(
+                dto,
+                clubScope: entity.IdClub,
+                bypassDeadline: false,
+                requireSameClub: true)).ToList();
+
+            entity.Usos += 1;
+            await _context.SaveChangesAsync();
+            var eventoPruebaId = result.FirstOrDefault()?.EventoPruebaId;
+            await _liveOpsService.NotifyStartListChangedAsync(entity.IdEvento, eventoPruebaId);
+            return result;
+        }
+
         private async Task<TokenAccesoCambios> LoadValidTokenAsync(string token)
         {
             if (string.IsNullOrWhiteSpace(token))

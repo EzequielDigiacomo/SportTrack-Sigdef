@@ -26,6 +26,15 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
             bool bypassDeadline,
             bool requireSameClub);
 
+        /// <summary>
+        /// Aplica varios cambios de tripulación de la misma prueba en una sola operación.
+        /// </summary>
+        Task<IEnumerable<InscripcionDto>> UpdateTripulacionesAsync(
+            InscripcionTripulacionLoteDto dto,
+            int? clubScope,
+            bool bypassDeadline,
+            bool requireSameClub);
+
         Task<IEnumerable<RegistroInscripcionDto>> GetRegistroInscripcionesAsync(
             int? clubScope,
             int? federacionScope,

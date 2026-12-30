@@ -223,6 +223,11 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
             if (allIds.Distinct().Count() != allIds.Count)
                 throw new BadRequestException("Hay atletas duplicados en la tripulación.");
 
+            await ValidarCambioTripulacionAsync(
+                inscripcion,
+                allIds,
+                new Dictionary<int, List<int>> { [inscripcion.IdInscripcion] = allIds });
+
             foreach (var pid in allIds)
             {
                 var p = pid == dto.ParticipanteId
@@ -267,6 +272,147 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
                 inscripcion.IdEventoPrueba);
 
             return _mapper.Map<InscripcionDto>(result!);
+        }
+
+        public async Task<IEnumerable<InscripcionDto>> UpdateTripulacionesAsync(
+            InscripcionTripulacionLoteDto dto,
+            int? clubScope,
+            bool bypassDeadline,
+            bool requireSameClub)
+        {
+            var items = (dto?.Botes ?? new List<InscripcionTripulacionLoteItemDto>())
+                .Where(b => b != null && b.InscripcionId > 0)
+                .GroupBy(b => b.InscripcionId)
+                .Select(g => g.First())
+                .ToList();
+
+            if (items.Count == 0)
+                throw new BadRequestException("Debe indicar al menos un bote.");
+
+            var preparados = new List<(Entidades.Entidades.Inscripcion Inscripcion, int TitularId, List<InscripcionTripulanteCreateDto> Tripulantes, List<int> AllIds)>();
+            int? eventoPruebaId = null;
+            Entidades.Entidades.Evento? evento = null;
+
+            foreach (var item in items)
+            {
+                if (item.ParticipanteId <= 0)
+                    throw new BadRequestException("Debe indicar el participante titular.");
+
+                var inscripcion = await _inscripcionRepository.GetByIdAsync(item.InscripcionId)
+                    ?? throw new NotFoundException($"Inscripción con ID {item.InscripcionId} no encontrada");
+
+                eventoPruebaId ??= inscripcion.IdEventoPrueba;
+                if (inscripcion.IdEventoPrueba != eventoPruebaId)
+                    throw new BadRequestException("El intercambio tiene que ser entre botes de la misma prueba.");
+
+                evento ??= inscripcion.EventoPrueba?.Evento
+                    ?? throw new BadRequestException("La inscripción no tiene evento asociado.");
+
+                if (!bypassDeadline && !EventoCambiosPolicy.PermiteCambiosDelegados(evento))
+                    throw new BadRequestException("La ventana de cambios de tripulación está cerrada para este evento.");
+
+                if (bypassDeadline && !EventoCambiosPolicy.PermiteLiveOpsAdmin(evento))
+                    throw new BadRequestException("El evento no admite cambios en vivo (cancelado).");
+
+                var clubInscripcion = ResolveClubId(inscripcion);
+                if (clubScope.HasValue && (!clubInscripcion.HasValue || clubInscripcion.Value != clubScope.Value))
+                    throw new UnauthorizedAccessException("No podés modificar inscripciones de otro club.");
+
+                var tripulantesNorm = NormalizeTripulantes(item.ParticipanteId, item.Tripulantes);
+                var allIds = new List<int> { item.ParticipanteId };
+                allIds.AddRange(tripulantesNorm.Select(t => t.ParticipanteId));
+                if (allIds.Distinct().Count() != allIds.Count)
+                    throw new BadRequestException("Hay atletas duplicados en la tripulación.");
+
+                foreach (var pid in allIds)
+                {
+                    var p = await _inscripcionRepository.GetParticipanteAsync(pid)
+                        ?? throw new NotFoundException($"Participante {pid} no encontrado");
+                    if (requireSameClub && clubInscripcion.HasValue && p.IdClub != clubInscripcion.Value)
+                        throw new BadRequestException($"El atleta {p.Nombre} {p.Apellido} no pertenece al club de la inscripción.");
+                    await _inscripcionRepository.ValidarReglasInscripcionAsync(inscripcion.IdEventoPrueba, pid);
+                }
+
+                preparados.Add((inscripcion, item.ParticipanteId, tripulantesNorm, allIds));
+            }
+
+            var propuestos = preparados.ToDictionary(p => p.Inscripcion.IdInscripcion, p => p.AllIds);
+            foreach (var prep in preparados)
+                await ValidarCambioTripulacionAsync(prep.Inscripcion, prep.AllIds, propuestos);
+
+            await _inscripcionRepository.ReplaceTripulacionesAsync(
+                preparados.Select(p => (
+                    p.Inscripcion,
+                    p.TitularId,
+                    p.Tripulantes.Select(t => (t.ParticipanteId, t.PosicionEnBote)))));
+
+            await _auditService.RegistrarAccionAsync(
+                "CREW_SWAP",
+                $"Tripulaciones actualizadas en lote: {string.Join(", ", preparados.Select(p => p.Inscripcion.IdInscripcion))}",
+                null,
+                "Inscripciones",
+                evento?.IdEvento,
+                eventoPruebaId);
+
+            var resultados = new List<InscripcionDto>();
+            foreach (var prep in preparados)
+            {
+                var refreshed = await _inscripcionRepository.GetByIdAsync(prep.Inscripcion.IdInscripcion);
+                resultados.Add(_mapper.Map<InscripcionDto>(refreshed!));
+            }
+            return resultados;
+        }
+
+        private async Task ValidarCambioTripulacionAsync(
+            Entidades.Entidades.Inscripcion inscripcion,
+            List<int> nuevosIds,
+            Dictionary<int, List<int>> propuestos)
+        {
+            var actuales = IdsTripulacion(inscripcion);
+            if (nuevosIds.Count != actuales.Count)
+                throw new BadRequestException("El bote tiene que quedar completo, con la misma cantidad de atletas.");
+
+            var enPrueba = (await _inscripcionRepository.GetByEventoPruebaIdAsync(inscripcion.IdEventoPrueba)).ToList();
+            var ocupacionFinal = new Dictionary<int, int>();
+
+            foreach (var otra in enPrueba)
+            {
+                var ids = propuestos.TryGetValue(otra.IdInscripcion, out var propuesto)
+                    ? propuesto
+                    : IdsTripulacion(otra);
+
+                foreach (var pid in ids)
+                {
+                    if (ocupacionFinal.TryGetValue(pid, out var inscPrevia) && inscPrevia != otra.IdInscripcion)
+                        throw new BadRequestException("Un atleta no puede quedar en dos botes de la misma prueba.");
+                    ocupacionFinal[pid] = otra.IdInscripcion;
+                }
+            }
+
+            foreach (var otra in enPrueba)
+            {
+                if (propuestos.ContainsKey(otra.IdInscripcion)) continue;
+                var antes = IdsTripulacion(otra);
+                foreach (var pid in nuevosIds)
+                {
+                    if (antes.Contains(pid))
+                        throw new BadRequestException("Ese atleta ya pertenece a otro bote inscripto. Para moverlo hay que intercambiarlo y completar los dos botes.");
+                }
+            }
+        }
+
+        private static List<int> IdsTripulacion(Entidades.Entidades.Inscripcion inscripcion)
+        {
+            var ids = new List<int>();
+            if (inscripcion.IdParticipante.HasValue && inscripcion.IdParticipante.Value > 0)
+                ids.Add(inscripcion.IdParticipante.Value);
+
+            foreach (var t in inscripcion.Tripulantes.OrderBy(t => t.PosicionEnBote ?? int.MaxValue))
+            {
+                if (t.ParticipanteId > 0 && !ids.Contains(t.ParticipanteId))
+                    ids.Add(t.ParticipanteId);
+            }
+            return ids;
         }
 
         private static int? ResolveClubId(Entidades.Entidades.Inscripcion inscripcion)

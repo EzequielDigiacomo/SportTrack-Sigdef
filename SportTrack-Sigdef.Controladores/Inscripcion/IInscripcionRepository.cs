@@ -34,6 +34,9 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
             int nuevoTitularId,
             IEnumerable<(int ParticipanteId, int? PosicionEnBote)> tripulantes);
 
+        Task ReplaceTripulacionesAsync(
+            IEnumerable<(Entidades.Entidades.Inscripcion Inscripcion, int TitularId, IEnumerable<(int ParticipanteId, int? PosicionEnBote)> Tripulantes)> cambios);
+
         Task<Entidades.Entidades.Participante?> GetParticipanteAsync(int participanteId);
         Task SaveParticipanteAsync(Entidades.Entidades.Participante participante);
         Task RemoveResultadosByInscripcionAsync(int inscripcionId, bool force);

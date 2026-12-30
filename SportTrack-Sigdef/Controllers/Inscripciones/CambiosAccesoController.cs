@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportTrack_Sigdef.Controladores.Inscripcion;
 using SportTrack_Sigdef.Controladores.Inscripcion.Dtos;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace SportTrack_Sigdef.Controllers.Inscripciones
@@ -33,6 +34,15 @@ namespace SportTrack_Sigdef.Controllers.Inscripciones
             InscripcionTripulacionUpdateDto dto)
         {
             var result = await _tokenService.UpdateTripulacionByTokenAsync(token, id, dto);
+            return Ok(result);
+        }
+
+        [HttpPatch("{token}/tripulaciones/intercambio")]
+        public async Task<ActionResult<IEnumerable<InscripcionDto>>> UpdateTripulaciones(
+            string token,
+            InscripcionTripulacionLoteDto dto)
+        {
+            var result = await _tokenService.UpdateTripulacionesByTokenAsync(token, dto);
             return Ok(result);
         }
     }

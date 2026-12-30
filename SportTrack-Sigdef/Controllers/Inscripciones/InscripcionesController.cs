@@ -159,6 +159,24 @@ namespace SportTrack_Sigdef.Controllers.Inscripciones
             return Ok(result);
         }
 
+        [HttpPatch("tripulaciones/intercambio")]
+        [Authorize]
+        public async Task<ActionResult<IEnumerable<InscripcionDto>>> UpdateTripulaciones(InscripcionTripulacionLoteDto dto)
+        {
+            var role = User.FindFirst(ClaimTypes.Role)?.Value;
+            var isAdmin = IsAdminRole();
+            int? clubScope = null;
+            if (string.Equals(role, "Club", StringComparison.OrdinalIgnoreCase))
+                clubScope = ParseClaimId(User.FindFirst("ClubId")?.Value);
+
+            var result = await _inscripcionService.UpdateTripulacionesAsync(
+                dto,
+                clubScope,
+                bypassDeadline: isAdmin,
+                requireSameClub: true);
+            return Ok(result);
+        }
+
         // ===== Live ops (solo Admin / SuperAdmin) =====
 
         [HttpPatch("live/{id}/tripulacion")]

@@ -11,5 +11,6 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion
         Task RevocarAsync(int eventoId, int tokenId);
         Task<CambiosAccesoResumenDto> GetResumenByTokenAsync(string token);
         Task<InscripcionDto> UpdateTripulacionByTokenAsync(string token, int inscripcionId, InscripcionTripulacionUpdateDto dto);
+        Task<IEnumerable<InscripcionDto>> UpdateTripulacionesByTokenAsync(string token, InscripcionTripulacionLoteDto dto);
     }
 }

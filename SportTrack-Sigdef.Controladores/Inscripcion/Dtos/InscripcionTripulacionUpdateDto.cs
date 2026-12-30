@@ -11,6 +11,19 @@ namespace SportTrack_Sigdef.Controladores.Inscripcion.Dtos
         public List<InscripcionTripulanteCreateDto> Tripulantes { get; set; } = new();
     }
 
+    public class InscripcionTripulacionLoteItemDto
+    {
+        public int InscripcionId { get; set; }
+        public int ParticipanteId { get; set; }
+        public List<InscripcionTripulanteCreateDto> Tripulantes { get; set; } = new();
+    }
+
+    /// <summary>Actualiza varios botes juntos, por ejemplo un intercambio entre tripulaciones.</summary>
+    public class InscripcionTripulacionLoteDto
+    {
+        public List<InscripcionTripulacionLoteItemDto> Botes { get; set; } = new();
+    }
+
     public class ParticipanteNombrePatchDto
     {
         public string? Nombre { get; set; }
