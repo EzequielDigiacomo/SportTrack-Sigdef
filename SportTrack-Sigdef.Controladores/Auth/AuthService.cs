@@ -1,5 +1,6 @@
 ﻿using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using SportTrack_Sigdef.AccesoDatos;
 using SportTrack_Sigdef.Controladores.Auth.Dtos;
 using SportTrack_Sigdef.Controladores.SaaS;
@@ -8,6 +9,7 @@ using SportTrack_Sigdef.Controladores.Exceptions;
 using SportTrack_Sigdef.Entidades.Entidades;
 using System;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 
 namespace SportTrack_Sigdef.Controladores.Auth
@@ -16,18 +18,27 @@ namespace SportTrack_Sigdef.Controladores.Auth
     {
         private const int MaxIntentosFallidos = 5;
         private const int MinutosBloqueoTemporal = 15;
+        private const int HandoffTtlSeconds = 90;
+        private static readonly object HandoffLock = new();
 
         private readonly SportTrackDbContext _context;
         private readonly ITokenService _tokenService;
         private readonly IMapper _mapper;
         private readonly Audit.IAuditService _auditService;
+        private readonly IMemoryCache _cache;
 
-        public AuthService(SportTrackDbContext context, ITokenService tokenService, IMapper mapper, Audit.IAuditService auditService)
+        public AuthService(
+            SportTrackDbContext context,
+            ITokenService tokenService,
+            IMapper mapper,
+            Audit.IAuditService auditService,
+            IMemoryCache cache)
         {
             _context = context;
             _tokenService = tokenService;
             _mapper = mapper;
             _auditService = auditService;
+            _cache = cache;
         }
 
         public async Task<AuthResponseDto> LoginAsync(LoginDto loginDto, string? clientApp = null)
@@ -154,55 +165,65 @@ namespace SportTrack_Sigdef.Controladores.Auth
 
             Console.WriteLine($"LOGIN EXITOSO: {cleanUsername}");
 
-            var response = _mapper.Map<AuthResponseDto>(user);
-            
-            var planSaaSAsignado = await ResolvePlanForUserAsync(user);
-
-            if (planSaaSAsignado != null)
-            {
-                response.Plan = PlanSaaSAccessHelper.FromEntity(planSaaSAsignado);
-            }
-
-            // Bloqueo SIGDEF: plan solo SportTrack (o sin plan) no puede usar esta app
-            if (string.Equals(clientApp, "sigdef", StringComparison.OrdinalIgnoreCase)
-                && user.RolFederacion != "SuperAdmin"
-                && (user.Club != null || user.Federacion != null)
-                && (response.Plan == null || !response.Plan.AccesoSigdef))
-            {
-                var planNombre = response.Plan?.Nombre ?? "sin plan asignado";
-                throw new UnauthorizedException(
-                    $"Tu plan actual ({planNombre}) no incluye acceso al sistema SIGDEF. Actualizá a un plan SIGDEF o Pack Dúo.");
-            }
-
-            // Bloqueo SportTrack: plan solo SIGDEF no puede usar esta app
-            if (string.Equals(clientApp, "sporttrack", StringComparison.OrdinalIgnoreCase)
-                && user.RolFederacion != "SuperAdmin"
-                && (user.Club != null || user.Federacion != null)
-                && (response.Plan == null || !response.Plan.AccesoSportTrack))
-            {
-                var planNombre = response.Plan?.Nombre ?? "sin plan asignado";
-                throw new UnauthorizedException(
-                    $"Tu plan actual ({planNombre}) no incluye acceso al sistema SportTrack. Actualizá a un plan SportTrack o Pack Dúo.");
-            }
-
-            if (user.Federacion != null)
-            {
-                response.FechaVencimientoPlan = user.Federacion.FechaVencimientoPlan;
-            }
-            else if (user.Club?.Federacion != null)
-            {
-                response.FechaVencimientoPlan = user.Club.Federacion.FechaVencimientoPlan;
-                response.FrecuenciaPago = user.Club.FrecuenciaPago;
-            }
-            else if (user.Club != null)
-            {
-                response.FrecuenciaPago = user.Club.FrecuenciaPago;
-                response.FechaVencimientoPlan = user.Club.FechaVencimientoPlan;
-            }
-
-            response.Token = _tokenService.CreateToken(user);
-            
+            var response = await BuildSessionResponseAsync(user, clientApp);
             await _auditService.RegistrarAccionAsync("LOGIN_SUCCESS", $"Usuario '{user.Username}' inició sesión correctamente.", user.Username, "Auth");
+
+            return response;
+        }
+
+        public async Task<HandoffCreatedDto> CreateAppHandoffAsync(string username, string? target)
+        {
+            var cleanTarget = NormalizeHandoffTarget(target);
+            var user = await LoadUserForSessionAsync(username);
+            if (user == null)
+                throw new UnauthorizedException("Tu sesión expiró. Volvé a iniciar sesión.");
+
+            if (cleanTarget == "sporttrack")
+                await EnsureCanEnterSportTrackAsync(user);
+            else
+                await EnsureCanEnterSigdefAsync(user);
+
+            var code = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            _cache.Set(
+                HandoffCacheKey(code),
+                new HandoffTicket(user.Username, cleanTarget),
+                TimeSpan.FromSeconds(HandoffTtlSeconds));
+
+            return new HandoffCreatedDto
+            {
+                Code = code,
+                ExpiresInSeconds = HandoffTtlSeconds,
+                Target = cleanTarget
+            };
+        }
+
+        public async Task<AuthResponseDto> ExchangeAppHandoffAsync(string code)
+        {
+            var cleanCode = (code ?? string.Empty).Trim().ToLowerInvariant();
+            if (cleanCode.Length != 64)
+                throw new UnauthorizedException("El acceso entre sistemas venció. Volvé a intentarlo.");
+
+            HandoffTicket? ticket;
+            lock (HandoffLock)
+            {
+                if (!_cache.TryGetValue(HandoffCacheKey(cleanCode), out ticket) || ticket == null || string.IsNullOrWhiteSpace(ticket.Username))
+                    throw new UnauthorizedException("El acceso entre sistemas venció. Volvé a intentarlo.");
+
+                _cache.Remove(HandoffCacheKey(cleanCode));
+            }
+
+            var user = await LoadUserForSessionAsync(ticket.Username);
+            if (user == null || !user.EstaActivo)
+                throw new UnauthorizedException("Tu sesión expiró. Volvé a iniciar sesión.");
+
+            var response = await BuildSessionResponseAsync(user, ticket.Target);
+            var destino = ticket.Target == "sigdef" ? "SIGDEF" : "SportTrack";
+            var origen = ticket.Target == "sigdef" ? "SportTrack" : "SIGDEF";
+            await _auditService.RegistrarAccionAsync(
+                "APP_HANDOFF",
+                $"Usuario '{user.Username}' ingresó a {destino} desde {origen}.",
+                user.Username,
+                "Auth");
 
             return response;
         }
@@ -810,6 +831,154 @@ namespace SportTrack_Sigdef.Controladores.Auth
                 throw new BadRequestException(
                     "No se pudo eliminar el usuario porque tiene registros asociados en el sistema.");
             }
+        }
+
+        private sealed record HandoffTicket(string Username, string Target);
+
+        private static string HandoffCacheKey(string code) => $"auth-handoff:{code}";
+
+        private static string NormalizeHandoffTarget(string? target)
+        {
+            var clean = (target ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(clean))
+                return "sporttrack";
+            if (clean is "sporttrack" or "sigdef")
+                return clean;
+
+            throw new BadRequestException("El destino del acceso directo no es válido.");
+        }
+
+        private async Task<Usuario?> LoadUserForSessionAsync(string username)
+        {
+            var cleanUsername = (username ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(cleanUsername))
+                return null;
+
+            return await _context.Usuarios
+                .Include(u => u.Federacion)
+                    .ThenInclude(f => f!.PlanSaaS)
+                .Include(u => u.Club)
+                    .ThenInclude(c => c!.Federacion)
+                        .ThenInclude(f => f!.PlanSaaS)
+                .Include(u => u.Club)
+                    .ThenInclude(c => c!.PlanSaaS)
+                .FirstOrDefaultAsync(u => u.Username == cleanUsername);
+        }
+
+        private async Task EnsureCanEnterSportTrackAsync(Usuario user)
+        {
+            if (!user.EstaActivo)
+                throw new UnauthorizedException("Tu cuenta está bloqueada. Pedile al administrador que la habilite.");
+
+            if (user.RolFederacion != "SuperAdmin" && (user.Club != null || user.Federacion != null))
+            {
+                var fedScope = user.Federacion ?? user.Club?.Federacion;
+                bool activo = fedScope?.Activo ?? user.Club?.Activo ?? true;
+                bool bloqueado = fedScope?.BloqueadaPorFaltaDePago ?? user.Club?.BloqueadoPorFaltaDePago ?? false;
+                DateTime? vencimiento = fedScope?.FechaVencimientoPlan ?? user.Club?.FechaVencimientoPlan;
+
+                if (!activo)
+                    throw new UnauthorizedException("El acceso de tu federación está deshabilitado. Contactá al administrador del sistema.");
+                if (bloqueado)
+                    throw new UnauthorizedException("El acceso de tu federación está bloqueado por falta de pago. Regularizá la situación para volver a ingresar.");
+                if (vencimiento.HasValue && vencimiento.Value.Date < DateTime.UtcNow.Date)
+                    throw new UnauthorizedException("La suscripción de tu federación venció. Renová el plan desde el panel del SuperAdmin para volver a ingresar.");
+            }
+
+            var plan = await ResolvePlanForUserAsync(user);
+            var planDto = plan != null ? PlanSaaSAccessHelper.FromEntity(plan) : null;
+            if (user.RolFederacion != "SuperAdmin"
+                && (user.Club != null || user.Federacion != null)
+                && (planDto == null || !planDto.AccesoSportTrack))
+            {
+                var planNombre = planDto?.Nombre ?? "sin plan asignado";
+                throw new BadRequestException(
+                    $"Tu plan actual ({planNombre}) no incluye acceso a SportTrack. Necesitás un plan SportTrack o Pack Dúo.");
+            }
+        }
+
+        private async Task EnsureCanEnterSigdefAsync(Usuario user)
+        {
+            if (!user.EstaActivo)
+                throw new UnauthorizedException("Tu cuenta está bloqueada. Pedile al administrador que la habilite.");
+
+            var rol = (user.RolFederacion ?? string.Empty).Trim();
+            var puedeUsarSigdef = rol is "SuperAdmin" or "Admin" or "Federacion" or "Club";
+            if (!puedeUsarSigdef)
+                throw new BadRequestException("Tu usuario no tiene un panel en SIGDEF.");
+
+            if (user.RolFederacion != "SuperAdmin" && (user.Club != null || user.Federacion != null))
+            {
+                var fedScope = user.Federacion ?? user.Club?.Federacion;
+                bool activo = fedScope?.Activo ?? user.Club?.Activo ?? true;
+                bool bloqueado = fedScope?.BloqueadaPorFaltaDePago ?? user.Club?.BloqueadoPorFaltaDePago ?? false;
+                DateTime? vencimiento = fedScope?.FechaVencimientoPlan ?? user.Club?.FechaVencimientoPlan;
+
+                if (!activo)
+                    throw new UnauthorizedException("El acceso de tu federación está deshabilitado. Contactá al administrador del sistema.");
+                if (bloqueado)
+                    throw new UnauthorizedException("El acceso de tu federación está bloqueado por falta de pago. Regularizá la situación para volver a ingresar.");
+                if (vencimiento.HasValue && vencimiento.Value.Date < DateTime.UtcNow.Date)
+                    throw new UnauthorizedException("La suscripción de tu federación venció. Renová el plan desde el panel del SuperAdmin para volver a ingresar.");
+            }
+
+            var plan = await ResolvePlanForUserAsync(user);
+            var planDto = plan != null ? PlanSaaSAccessHelper.FromEntity(plan) : null;
+            if (user.RolFederacion != "SuperAdmin"
+                && (user.Club != null || user.Federacion != null)
+                && (planDto == null || !planDto.AccesoSigdef))
+            {
+                var planNombre = planDto?.Nombre ?? "sin plan asignado";
+                throw new BadRequestException(
+                    $"Tu plan actual ({planNombre}) no incluye acceso a SIGDEF. Necesitás un plan SIGDEF o Pack Dúo.");
+            }
+        }
+
+        private async Task<AuthResponseDto> BuildSessionResponseAsync(Usuario user, string? clientApp)
+        {
+            var response = _mapper.Map<AuthResponseDto>(user);
+            var planSaaSAsignado = await ResolvePlanForUserAsync(user);
+
+            if (planSaaSAsignado != null)
+                response.Plan = PlanSaaSAccessHelper.FromEntity(planSaaSAsignado);
+
+            if (string.Equals(clientApp, "sigdef", StringComparison.OrdinalIgnoreCase)
+                && user.RolFederacion != "SuperAdmin"
+                && (user.Club != null || user.Federacion != null)
+                && (response.Plan == null || !response.Plan.AccesoSigdef))
+            {
+                var planNombre = response.Plan?.Nombre ?? "sin plan asignado";
+                throw new UnauthorizedException(
+                    $"Tu plan actual ({planNombre}) no incluye acceso al sistema SIGDEF. Actualizá a un plan SIGDEF o Pack Dúo.");
+            }
+
+            if (string.Equals(clientApp, "sporttrack", StringComparison.OrdinalIgnoreCase)
+                && user.RolFederacion != "SuperAdmin"
+                && (user.Club != null || user.Federacion != null)
+                && (response.Plan == null || !response.Plan.AccesoSportTrack))
+            {
+                var planNombre = response.Plan?.Nombre ?? "sin plan asignado";
+                throw new UnauthorizedException(
+                    $"Tu plan actual ({planNombre}) no incluye acceso al sistema SportTrack. Actualizá a un plan SportTrack o Pack Dúo.");
+            }
+
+            if (user.Federacion != null)
+            {
+                response.FechaVencimientoPlan = user.Federacion.FechaVencimientoPlan;
+            }
+            else if (user.Club?.Federacion != null)
+            {
+                response.FechaVencimientoPlan = user.Club.Federacion.FechaVencimientoPlan;
+                response.FrecuenciaPago = user.Club.FrecuenciaPago;
+            }
+            else if (user.Club != null)
+            {
+                response.FrecuenciaPago = user.Club.FrecuenciaPago;
+                response.FechaVencimientoPlan = user.Club.FechaVencimientoPlan;
+            }
+
+            response.Token = _tokenService.CreateToken(user);
+            return response;
         }
 
         /// <summary>

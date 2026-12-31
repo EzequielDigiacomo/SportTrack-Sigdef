@@ -74,4 +74,21 @@
         public string Username { get; set; } = string.Empty;
         public string? Nota { get; set; }
     }
+
+    public class HandoffCreatedDto
+    {
+        public string Code { get; set; } = string.Empty;
+        public int ExpiresInSeconds { get; set; }
+        public string Target { get; set; } = string.Empty;
+    }
+
+    public class HandoffCreateDto
+    {
+        public string Target { get; set; } = "sporttrack";
+    }
+
+    public class HandoffExchangeDto
+    {
+        public string Code { get; set; } = string.Empty;
+    }
 }

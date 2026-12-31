@@ -45,6 +45,40 @@ namespace SportTrack_Sigdef.Controllers.Auth
             return Ok(result);
         }
 
+        /// <summary>Crea un código de un solo uso para abrir la otra app con la sesión actual.</summary>
+        [HttpPost("handoff")]
+        [Authorize]
+        [EnableRateLimiting("auth")]
+        public async Task<ActionResult<HandoffCreatedDto>> CreateAppHandoff([FromBody] HandoffCreateDto? dto)
+        {
+            var username = User.Identity?.Name;
+            if (string.IsNullOrEmpty(username)) return Unauthorized();
+
+            var result = await _authService.CreateAppHandoffAsync(username, dto?.Target);
+            return Ok(result);
+        }
+
+        /// <summary>Canjea el código y abre la sesión en la app de destino.</summary>
+        [HttpPost("handoff/exchange")]
+        [AllowAnonymous]
+        [EnableRateLimiting("auth")]
+        public async Task<ActionResult<AuthResponseDto>> ExchangeAppHandoff([FromBody] HandoffExchangeDto dto)
+        {
+            var result = await _authService.ExchangeAppHandoffAsync(dto?.Code ?? string.Empty);
+
+            var sessionLifetime = SessionLifetimePolicy.ForRole(result.RolFederacion);
+            var cookieOptions = new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax,
+                Expires = DateTime.UtcNow.Add(sessionLifetime)
+            };
+
+            Response.Cookies.Append("X-Access-Token", result.Token, cookieOptions);
+            return Ok(result);
+        }
+
         [HttpPost("logout")]
         [AllowAnonymous]
         public IActionResult Logout()
