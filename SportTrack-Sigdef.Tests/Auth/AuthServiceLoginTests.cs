@@ -1,5 +1,6 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using SportTrack_Sigdef.AccesoDatos;
 using SportTrack_Sigdef.Controladores.Audit;
@@ -56,7 +57,8 @@ namespace SportTrack_Sigdef.Tests.Auth
 
             var mapper = new MapperConfiguration(cfg => cfg.AddProfile<MappingProfile>(), NullLoggerFactory.Instance).CreateMapper();
             var audit = new FakeAuditService();
-            var service = new AuthService(context, new FakeTokenService(), mapper, audit);
+            var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 1024 });
+            var service = new AuthService(context, new FakeTokenService(), mapper, audit, cache);
             return (service, context, audit);
         }
 

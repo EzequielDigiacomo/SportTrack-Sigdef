@@ -184,10 +184,15 @@ namespace SportTrack_Sigdef.Controladores.Auth
                 await EnsureCanEnterSigdefAsync(user);
 
             var code = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            // El cache global tiene SizeLimit: cada entrada debe declarar Size o Set lanza y el handoff responde 500.
             _cache.Set(
                 HandoffCacheKey(code),
                 new HandoffTicket(user.Username, cleanTarget),
-                TimeSpan.FromSeconds(HandoffTtlSeconds));
+                new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(HandoffTtlSeconds),
+                    Size = 1
+                });
 
             return new HandoffCreatedDto
             {
